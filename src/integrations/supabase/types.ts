@@ -1140,6 +1140,303 @@ export type Database = {
           },
         ]
       }
+      panchayath_virtual_office_announcements: {
+        Row: {
+          author_agent_id: string
+          body: string
+          created_at: string
+          id: string
+          is_published: boolean
+          panchayath_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          author_agent_id: string
+          body: string
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          panchayath_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          author_agent_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          panchayath_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "panchayath_virtual_office_announcements_author_agent_id_fkey"
+            columns: ["author_agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "panchayath_virtual_office_announcements_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: false
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      panchayath_virtual_office_attendance: {
+        Row: {
+          agent_id: string
+          check_in_at: string
+          created_at: string
+          id: string
+          updated_at: string
+          work_date: string
+        }
+        Insert: {
+          agent_id: string
+          check_in_at?: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+          work_date: string
+        }
+        Update: {
+          agent_id?: string
+          check_in_at?: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+          work_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "panchayath_virtual_office_attendance_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      panchayath_virtual_office_magic_word_views: {
+        Row: {
+          agent_id: string
+          created_at: string
+          id: string
+          magic_word_id: string
+          seen_at: string
+          updated_at: string
+        }
+        Insert: {
+          agent_id: string
+          created_at?: string
+          id?: string
+          magic_word_id: string
+          seen_at?: string
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          id?: string
+          magic_word_id?: string
+          seen_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "panchayath_virtual_office_magic_word_views_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "panchayath_virtual_office_magic_word_views_magic_word_id_fkey"
+            columns: ["magic_word_id"]
+            isOneToOne: false
+            referencedRelation: "panchayath_virtual_office_magic_words"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      panchayath_virtual_office_magic_words: {
+        Row: {
+          author_admin_id: string | null
+          author_agent_id: string | null
+          author_user_id: string | null
+          body: string
+          content_type: string
+          created_at: string
+          id: string
+          image_url: string | null
+          panchayath_id: string
+          title: string
+          updated_at: string
+          word_date: string
+        }
+        Insert: {
+          author_admin_id?: string | null
+          author_agent_id?: string | null
+          author_user_id?: string | null
+          body: string
+          content_type?: string
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          panchayath_id: string
+          title: string
+          updated_at?: string
+          word_date: string
+        }
+        Update: {
+          author_admin_id?: string | null
+          author_agent_id?: string | null
+          author_user_id?: string | null
+          body?: string
+          content_type?: string
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          panchayath_id?: string
+          title?: string
+          updated_at?: string
+          word_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "panchayath_virtual_office_magic_words_author_admin_id_fkey"
+            columns: ["author_admin_id"]
+            isOneToOne: false
+            referencedRelation: "admins"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "panchayath_virtual_office_magic_words_author_agent_id_fkey"
+            columns: ["author_agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "panchayath_virtual_office_magic_words_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: false
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      panchayath_virtual_office_public: {
+        Row: {
+          code: string | null
+          district: string | null
+          office_manager_mobile: string | null
+          office_manager_name: string | null
+          office_manager_role: string | null
+          office_manager_ward: string | null
+          office_secretary_mobile: string | null
+          office_secretary_name: string | null
+          office_secretary_role: string | null
+          office_secretary_ward: string | null
+          panchayath_id: string
+          panchayath_name: string
+          updated_at: string
+        }
+        Insert: {
+          code?: string | null
+          district?: string | null
+          office_manager_mobile?: string | null
+          office_manager_name?: string | null
+          office_manager_role?: string | null
+          office_manager_ward?: string | null
+          office_secretary_mobile?: string | null
+          office_secretary_name?: string | null
+          office_secretary_role?: string | null
+          office_secretary_ward?: string | null
+          panchayath_id: string
+          panchayath_name: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string | null
+          district?: string | null
+          office_manager_mobile?: string | null
+          office_manager_name?: string | null
+          office_manager_role?: string | null
+          office_manager_ward?: string | null
+          office_secretary_mobile?: string | null
+          office_secretary_name?: string | null
+          office_secretary_role?: string | null
+          office_secretary_ward?: string | null
+          panchayath_id?: string
+          panchayath_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "panchayath_virtual_office_public_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: true
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      panchayath_virtual_offices: {
+        Row: {
+          assigned_by: string | null
+          created_at: string
+          office_manager_agent_id: string | null
+          office_secretary_agent_id: string | null
+          panchayath_id: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_by?: string | null
+          created_at?: string
+          office_manager_agent_id?: string | null
+          office_secretary_agent_id?: string | null
+          panchayath_id: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_by?: string | null
+          created_at?: string
+          office_manager_agent_id?: string | null
+          office_secretary_agent_id?: string | null
+          panchayath_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "panchayath_virtual_offices_office_manager_agent_id_fkey"
+            columns: ["office_manager_agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "panchayath_virtual_offices_office_secretary_agent_id_fkey"
+            columns: ["office_secretary_agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "panchayath_virtual_offices_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: true
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       panchayaths: {
         Row: {
           code: string | null
@@ -2160,6 +2457,28 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_public_virtual_office_agents: {
+        Args: { _panchayath_id: string }
+        Returns: {
+          agent_id: string
+          display_name: string
+          parent_agent_id: string
+          parent_agent_name: string
+          parent_role_key: string
+          role_key: string
+          ward: string
+        }[]
+      }
+      get_public_virtual_office_announcements: {
+        Args: { _panchayath_id: string }
+        Returns: {
+          author_name: string
+          body: string
+          created_at: string
+          id: string
+          title: string
+        }[]
+      }
       get_user_division: { Args: { _user_id: string }; Returns: string }
       has_role: {
         Args: {
@@ -2167,6 +2486,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      refresh_panchayath_virtual_office_public: {
+        Args: { _panchayath_id: string }
+        Returns: undefined
       }
     }
     Enums: {
