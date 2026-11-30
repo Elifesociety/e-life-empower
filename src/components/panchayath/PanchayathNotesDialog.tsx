@@ -27,6 +27,8 @@ import { useToast } from "@/hooks/use-toast";
 import { createWardNumbers } from "@/lib/panchayathWards";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
+import { useSamrabhakaAuth } from "@/hooks/useSamrabhakaAuth";
+import { Link } from "react-router-dom";
 
 interface Note {
   id: string;
@@ -90,7 +92,20 @@ const fromKey = (k: string) => {
 export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount, open, onOpenChange }: Props) {
   const { toast } = useToast();
   const { adminToken, isAdmin, isSuperAdmin } = useAuth();
-  const canManageWardServices = Boolean(adminToken || isAdmin || isSuperAdmin);
+  const { token: agentToken, agent: currentAgent } = useSamrabhakaAuth();
+  const agentRoleCanAddServices = Boolean(
+    currentAgent && ["super_admin_partner", "team_leader", "coordinator", "group_leader", "pro"].includes(currentAgent.role),
+  );
+  const agentHasPanchayathScope = Boolean(
+    currentAgent && panchayathId && (
+      currentAgent.role === "super_admin_partner" ||
+      currentAgent.panchayath_id === panchayathId ||
+      currentAgent.responsible_panchayath_ids?.includes(panchayathId)
+    ),
+  );
+  const canManageWardServices = Boolean(
+    adminToken || isAdmin || isSuperAdmin || (agentToken && agentRoleCanAddServices && agentHasPanchayathScope),
+  );
   const [notes, setNotes] = useState<Note[]>([]);
   const [agents, setAgents] = useState<WardAgent[]>([]);
   const [wardServices, setWardServices] = useState<WardService[]>([]);
@@ -239,7 +254,11 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
         ward_number: selectedWard,
         ...serviceDraft,
       },
-      headers: adminToken ? { "x-admin-token": adminToken } : {},
+      headers: adminToken
+        ? { "x-admin-token": adminToken }
+        : agentToken
+          ? { "x-samrabhaka-token": agentToken }
+          : {},
     });
     setServiceSaving(false);
     if (error || data?.error) {
@@ -485,6 +504,11 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
                     {canManageWardServices && (
                       <Button size="sm" onClick={() => { setServiceFormOpen((value) => !value); setServiceDraft(emptyServiceDraft); }}>
                         <Plus className="mr-1.5 h-4 w-4" /> Add Service
+                      </Button>
+                    )}
+                    {!canManageWardServices && (
+                      <Button asChild size="sm" variant="outline">
+                        <Link to="/samrabhaka">Agent sign in</Link>
                       </Button>
                     )}
                     <Badge variant="secondary">{wardServices.length}</Badge>

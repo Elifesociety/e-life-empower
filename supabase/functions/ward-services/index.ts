@@ -1,10 +1,10 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
-import { mayManageWardServices } from "./authorization.ts";
+import { agentMayManageWardServices, mayManageWardServices, type WardServiceAgent } from "./authorization.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-token",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-token, x-samrabhaka-token",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -57,6 +57,47 @@ async function verifyAdmin(db: ReturnType<typeof createClient>, adminToken: stri
   return mayManageWardServices(false, (roles || []).map((row) => row.role));
 }
 
+async function verifyAgentToken(
+  db: ReturnType<typeof createClient>,
+  token: string,
+  signingSecret: string,
+  legacySecret: string,
+): Promise<WardServiceAgent | null> {
+  try {
+    const [payloadB64, signature] = token.split(".");
+    if (!payloadB64 || !signature) return null;
+    const payloadText = atob(payloadB64);
+    const payload = JSON.parse(payloadText);
+    if (typeof payload?.agent_id !== "string" || typeof payload.exp !== "number" || payload.exp < Date.now()) {
+      return null;
+    }
+
+    const secrets = [...new Set([signingSecret, legacySecret].filter(Boolean))];
+    let signatureValid = false;
+    for (const secret of secrets) {
+      const signedText = new TextEncoder().encode(payloadText + secret);
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", signedText));
+      const expectedSignature = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      if (signature === expectedSignature) {
+        signatureValid = true;
+        break;
+      }
+    }
+    if (!signatureValid) return null;
+
+    const { data, error } = await db
+      .from("pennyekart_agents")
+      .select("role, panchayath_id, responsible_panchayath_ids, is_active")
+      .eq("id", payload.agent_id)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (error || !data) return null;
+    return data as WardServiceAgent;
+  } catch {
+    return null;
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -67,13 +108,32 @@ serve(async (req) => {
 
   const db = createClient(supabaseUrl, serviceRoleKey);
   try {
-    const authorized = await verifyAdmin(db, req.headers.get("x-admin-token"), req.headers.get("authorization"), serviceRoleKey);
-    if (!authorized) return json({ error: "Administrator sign-in is required to add a service." }, 401);
-
     const body = await req.json().catch(() => null);
     if (!body || body.action !== "add") return json({ error: "Unsupported action" }, 400);
 
     const panchayathId = String(body.panchayath_id || "").trim();
+    const adminAuthorized = await verifyAdmin(
+      db,
+      req.headers.get("x-admin-token"),
+      req.headers.get("authorization"),
+      serviceRoleKey,
+    );
+    if (!adminAuthorized) {
+      const agentToken = req.headers.get("x-samrabhaka-token");
+      const agent = agentToken
+        ? await verifyAgentToken(
+          db,
+          agentToken,
+          Deno.env.get("SAMRABHAKA_TOKEN_SECRET") || serviceRoleKey,
+          serviceRoleKey,
+        )
+        : null;
+      if (!agent) return json({ error: "Sign in to an active agent account or administrator account to add a service." }, 401);
+      if (!agentMayManageWardServices(agent, panchayathId)) {
+        return json({ error: "Your agent account is not assigned to this Panchayath." }, 403);
+      }
+    }
+
     const wardNumber = String(body.ward_number || "").trim();
     const serviceCategory = String(body.service_category || "").trim();
     const title = String(body.title || "").trim();

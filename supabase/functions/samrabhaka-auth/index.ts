@@ -215,7 +215,7 @@ serve(async (req) => {
 
       const { data: agent } = await supabase
         .from("pennyekart_agents")
-        .select("id, name, mobile, role, ward, is_active, panchayath_id, panchayaths(name, district)")
+        .select("id, name, mobile, role, ward, is_active, panchayath_id, responsible_panchayath_ids, panchayaths(name, district)")
         .eq("id", payload.agent_id)
         .maybeSingle();
 

@@ -13,6 +13,7 @@ export interface SamrabhakaAgent {
   role: string;
   ward?: string | null;
   panchayath_id?: string | null;
+  responsible_panchayath_ids?: string[] | null;
   panchayaths?: { name: string; district?: string | null } | null;
 }
 
