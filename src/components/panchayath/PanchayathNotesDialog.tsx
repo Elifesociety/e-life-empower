@@ -228,7 +228,7 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
   );
 
   const renderContact = (agent: WardAgent) => {
-    const label = ROLE_LABELS[agent.role as keyof typeof ROLE_LABELS] ?? agent.role.replaceAll("_", " ");
+    const label = ROLE_LABELS[agent.role as keyof typeof ROLE_LABELS] ?? agent.role.replace(/_/g, " ");
     const mobile = agent.mobile.replace(/\D/g, "");
     return (
       <div key={agent.id} className="flex items-center gap-3 border-b py-2 last:border-b-0">
