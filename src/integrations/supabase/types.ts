@@ -1109,6 +1109,7 @@ export type Database = {
           note_date: string
           panchayath_id: string
           updated_at: string
+          ward_number: string | null
         }
         Insert: {
           author_mobile?: string | null
@@ -1119,6 +1120,7 @@ export type Database = {
           note_date?: string
           panchayath_id: string
           updated_at?: string
+          ward_number?: string | null
         }
         Update: {
           author_mobile?: string | null
@@ -1129,6 +1131,7 @@ export type Database = {
           note_date?: string
           panchayath_id?: string
           updated_at?: string
+          ward_number?: string | null
         }
         Relationships: [
           {

@@ -1,0 +1,2 @@
+ALTER TABLE public.panchayath_notes ADD COLUMN IF NOT EXISTS ward_number text;
+CREATE INDEX IF NOT EXISTS idx_panchayath_notes_ward_date ON public.panchayath_notes (panchayath_id, ward_number, note_date DESC);

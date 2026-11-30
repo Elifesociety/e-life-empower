@@ -1,5 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Loader2, Pencil, Plus, Trash2, X, History } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  History,
+  Loader2,
+  MessageCircle,
+  Pencil,
+  Phone,
+  Plus,
+  Trash2,
+  Truck,
+  Users,
+  X,
+} from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,20 +21,35 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Calendar } from "@/components/ui/calendar";
 import { supabase } from "@/integrations/supabase/client";
+import { ROLE_LABELS } from "@/hooks/usePennyekartAgents";
 import { useToast } from "@/hooks/use-toast";
+import { createWardNumbers } from "@/lib/panchayathWards";
 import { cn } from "@/lib/utils";
 
 interface Note {
   id: string;
   note: string;
   note_date: string;
+  ward_number: string | null;
   author_name: string | null;
   author_mobile: string | null;
+}
+
+interface WardAgent {
+  id: string;
+  name: string;
+  mobile: string;
+  role: string;
+  ward: string;
+  panchayath_id: string;
+  responsible_panchayath_ids: string[] | null;
+  responsible_wards: string[] | null;
 }
 
 interface Props {
   panchayathId: string | null;
   panchayathName?: string;
+  wardCount?: string | null;
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }
@@ -34,206 +62,346 @@ const fromKey = (k: string) => {
   return new Date(y, m - 1, d);
 };
 
-export function PanchayathNotesDialog({ panchayathId, panchayathName, open, onOpenChange }: Props) {
+export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount, open, onOpenChange }: Props) {
   const { toast } = useToast();
   const [notes, setNotes] = useState<Note[]>([]);
+  const [agents, setAgents] = useState<WardAgent[]>([]);
   const [loading, setLoading] = useState(false);
+  const [servicesLoading, setServicesLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [text, setText] = useState("");
   const [author, setAuthor] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+  const [selectedWard, setSelectedWard] = useState<string | null | undefined>(undefined);
+  const [detailTab, setDetailTab] = useState("updates");
+  const wardNumbers = useMemo(() => createWardNumbers(wardCount), [wardCount]);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     if (!panchayathId) return;
     setLoading(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("panchayath_notes")
-      .select("id, note, note_date, author_name, author_mobile")
+      .select("id, note, note_date, ward_number, author_name, author_mobile")
       .eq("panchayath_id", panchayathId)
       .order("note_date", { ascending: false })
       .order("created_at", { ascending: false });
-    setNotes((data as Note[]) || []);
+    if (error) {
+      toast({ title: "Could not load ward updates", description: error.message, variant: "destructive" });
+    } else {
+      setNotes((data as Note[]) || []);
+    }
     setLoading(false);
-  };
+  }, [panchayathId, toast]);
+
+  const loadAgents = useCallback(async () => {
+    if (!panchayathId) return;
+    setServicesLoading(true);
+    const columns = "id, name, mobile, role, ward, panchayath_id, responsible_panchayath_ids, responsible_wards";
+    const [{ data: homeAgents, error: homeError }, { data: allocatedAgents, error: allocatedError }] = await Promise.all([
+      supabase.from("pennyekart_agents").select(columns).eq("is_active", true).eq("panchayath_id", panchayathId),
+      supabase.from("pennyekart_agents").select(columns).eq("is_active", true).contains("responsible_panchayath_ids", [panchayathId]),
+    ]);
+    const error = homeError || allocatedError;
+    if (error) {
+      toast({ title: "Could not load ward contacts", description: error.message, variant: "destructive" });
+    } else {
+      const byId = new Map<string, WardAgent>();
+      [...(homeAgents || []), ...(allocatedAgents || [])].forEach((agent) => byId.set(agent.id, agent as WardAgent));
+      setAgents([...byId.values()]);
+    }
+    setServicesLoading(false);
+  }, [panchayathId, toast]);
 
   useEffect(() => {
-    if (open) {
-      setText("");
-      setEditingId(null);
-      setSelectedDate(new Date());
-      try {
-        setAuthor(localStorage.getItem("elife_status_mobile") || "");
-      } catch {
-        setAuthor("");
-      }
-      load();
+    if (!open) return;
+    setText("");
+    setEditingId(null);
+    setSelectedDate(new Date());
+    setSelectedWard(undefined);
+    setDetailTab("updates");
+    try {
+      setAuthor(localStorage.getItem("elife_status_mobile") || "");
+    } catch {
+      setAuthor("");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, panchayathId]);
+    void load();
+    void loadAgents();
+  }, [open, panchayathId, load, loadAgents]);
+
+  const wardNotes = useMemo(
+    () => notes.filter((note) => note.ward_number === selectedWard),
+    [notes, selectedWard],
+  );
+
+  const notesByDate = useMemo(() => {
+    const map = new Map<string, Note[]>();
+    for (const note of wardNotes) {
+      const existing = map.get(note.note_date) || [];
+      existing.push(note);
+      map.set(note.note_date, existing);
+    }
+    return map;
+  }, [wardNotes]);
+
+  const noteDays = useMemo(() => Array.from(notesByDate.keys()).map(fromKey), [notesByDate]);
+  const selectedKey = selectedDate ? toKey(selectedDate) : "";
+  const dayNotes = notesByDate.get(selectedKey) || [];
+  const wardAgentList = useMemo(() => {
+    if (!panchayathId) return [];
+    return agents.filter((agent) => {
+      if (selectedWard === undefined || selectedWard === null) return true;
+      if (agent.role === "team_leader" || agent.role === "super_admin_partner") return true;
+      if (agent.role === "coordinator") {
+        return agent.ward === selectedWard || (agent.responsible_wards || []).includes(selectedWard);
+      }
+      return agent.ward === selectedWard;
+    });
+  }, [agents, panchayathId, selectedWard]);
+  const deliveryContacts = wardAgentList.filter((agent) => agent.role === "pro");
+
+  const openWard = (ward: string | null) => {
+    setSelectedWard(ward);
+    setDetailTab("updates");
+    setText("");
+    setEditingId(null);
+    setSelectedDate(new Date());
+  };
 
   const save = async () => {
     if (!panchayathId || !text.trim()) return;
     setSaving(true);
     const mobile = author.replace(/\D/g, "") || null;
+    let error;
     if (editingId) {
-      const { error } = await supabase
+      const result = await supabase
         .from("panchayath_notes")
         .update({ note: text.trim() })
         .eq("id", editingId);
-      if (error) toast({ title: "Could not update note", description: error.message, variant: "destructive" });
+      error = result.error;
     } else {
-      const { error } = await supabase.from("panchayath_notes").insert({
+      const result = await supabase.from("panchayath_notes").insert({
         panchayath_id: panchayathId,
+        ward_number: selectedWard,
         note: text.trim(),
         note_date: today(),
         author_mobile: mobile,
         author_name: null,
       });
-      if (error) toast({ title: "Could not add note", description: error.message, variant: "destructive" });
+      error = result.error;
     }
     setSaving(false);
+    if (error) {
+      toast({ title: editingId ? "Could not update note" : "Could not add note", description: error.message, variant: "destructive" });
+      return;
+    }
     setText("");
     setEditingId(null);
-    load();
+    await load();
   };
 
   const remove = async (id: string) => {
     const { error } = await supabase.from("panchayath_notes").delete().eq("id", id);
     if (error) toast({ title: "Could not delete note", description: error.message, variant: "destructive" });
-    load();
+    else await load();
   };
 
-  const notesByDate = useMemo(() => {
-    const map = new Map<string, Note[]>();
-    for (const n of notes) {
-      const arr = map.get(n.note_date) || [];
-      arr.push(n);
-      map.set(n.note_date, arr);
-    }
-    return map;
-  }, [notes]);
-
-  const noteDays = useMemo(() => Array.from(notesByDate.keys()).map(fromKey), [notesByDate]);
-  const selectedKey = selectedDate ? toKey(selectedDate) : "";
-  const dayNotes = notesByDate.get(selectedKey) || [];
-
-  const renderNote = (n: Note, editable: boolean) => (
-    <div key={n.id} className="rounded-md border-l-4 border-l-kerala-green bg-card px-3 py-2">
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <Badge variant="secondary" className="text-[10px] font-mono">{n.note_date}</Badge>
+  const renderNote = (note: Note, editable: boolean) => (
+    <div key={note.id} className="rounded-md border-l-4 border-l-primary bg-card px-3 py-2">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <Badge variant="secondary" className="font-mono text-[10px]">{note.note_date}</Badge>
         {editable && (
           <div className="flex gap-1">
-            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => { setEditingId(n.id); setText(n.note); }}>
-              <Pencil className="w-3.5 h-3.5" />
+            <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Edit note" onClick={() => { setEditingId(note.id); setText(note.note); }}>
+              <Pencil className="h-3.5 w-3.5" />
             </Button>
-            <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={() => remove(n.id)}>
-              <Trash2 className="w-3.5 h-3.5" />
+            <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" aria-label="Delete note" onClick={() => remove(note.id)}>
+              <Trash2 className="h-3.5 w-3.5" />
             </Button>
           </div>
         )}
       </div>
-      <p className="text-sm whitespace-pre-wrap">{n.note}</p>
-      {n.author_mobile && (
-        <p className="text-[11px] text-muted-foreground mt-1 font-mono">{n.author_mobile}</p>
-      )}
+      <p className="whitespace-pre-wrap text-sm">{note.note}</p>
+      {note.author_name && <p className="mt-1 text-[11px] text-muted-foreground">{note.author_name}</p>}
+      {note.author_mobile && <p className="mt-1 font-mono text-[11px] text-muted-foreground">{note.author_mobile}</p>}
     </div>
   );
 
+  const renderContact = (agent: WardAgent) => {
+    const label = ROLE_LABELS[agent.role as keyof typeof ROLE_LABELS] ?? agent.role.replaceAll("_", " ");
+    const mobile = agent.mobile.replace(/\D/g, "");
+    return (
+      <div key={agent.id} className="flex items-center gap-3 border-b py-2 last:border-b-0">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold">
+          {agent.name.trim().charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{agent.name}</p>
+          <p className="truncate text-xs capitalize text-muted-foreground">{label}</p>
+        </div>
+        <Button size="icon" variant="outline" className="h-8 w-8 shrink-0" asChild aria-label={`Call ${agent.name}`}>
+          <a href={`tel:${mobile}`}><Phone className="h-4 w-4" /></a>
+        </Button>
+        <Button size="icon" variant="outline" className="h-8 w-8 shrink-0" asChild aria-label={`WhatsApp ${agent.name}`}>
+          <a href={`https://wa.me/${mobile}`} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4" /></a>
+        </Button>
+      </div>
+    );
+  };
+
+  const todayNotes = wardNotes.filter((note) => note.note_date === today());
+  const scopeLabel = selectedWard === null ? "Panchayath updates" : `Ward ${selectedWard}`;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
+      <DialogContent className="flex max-h-[88vh] max-w-4xl flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
-            <CalendarDays className="w-4 h-4 text-kerala-green" />
-            Updation Notes {panchayathName ? `· ${panchayathName}` : ""}
+            {selectedWard !== undefined && (
+              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Back to wards" onClick={() => openWard(undefined as unknown as null)}>
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+            )}
+            <CalendarDays className="h-4 w-4 text-primary" />
+            {selectedWard === undefined ? "Wards & Services" : scopeLabel}
+            {panchayathName ? <span className="font-normal text-muted-foreground">· {panchayathName}</span> : null}
           </DialogTitle>
         </DialogHeader>
 
-        <Tabs defaultValue="today" className="flex-1 flex flex-col overflow-hidden">
-          <TabsList className="grid grid-cols-2 w-full">
-            <TabsTrigger value="today" className="gap-1.5">
-              <Plus className="w-3.5 h-3.5" /> Today
-            </TabsTrigger>
-            <TabsTrigger value="history" className="gap-1.5">
-              <History className="w-3.5 h-3.5" /> History
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="today" className="flex-1 overflow-hidden flex flex-col mt-3 space-y-3">
-            <div className="space-y-2 border rounded-lg p-3 bg-muted/40">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Badge variant="outline" className="font-mono text-[10px]">{today()}</Badge>
-                <span>Today's note</span>
-              </div>
-              <Textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="Write an update note for this panchayath…"
-                rows={3}
-              />
-              <Input
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-                placeholder="Your mobile (optional)"
-                className="h-8 text-xs"
-              />
-              <div className="flex gap-2">
-                <Button size="sm" onClick={save} disabled={saving || !text.trim()}>
-                  {saving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Plus className="w-4 h-4 mr-1" />}
-                  {editingId ? "Update note" : "Add note"}
-                </Button>
-                {editingId && (
-                  <Button size="sm" variant="ghost" onClick={() => { setEditingId(null); setText(""); }}>
-                    <X className="w-4 h-4 mr-1" /> Cancel
+        {selectedWard === undefined ? (
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+              <span>{wardNumbers.length} wards</span>
+              <span>{notes.length} updates recorded</span>
+            </div>
+            {wardNumbers.length === 0 && (
+              <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                A ward count has not been set for this panchayath yet. Panchayath-wide notes are still available below.
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {wardNumbers.map((ward) => {
+                const count = notes.filter((note) => note.ward_number === ward).length;
+                const latest = notes.find((note) => note.ward_number === ward)?.note_date;
+                const contacts = agents.filter((agent) => {
+                  if (agent.role === "team_leader" || agent.role === "super_admin_partner") return true;
+                  if (agent.role === "coordinator") return agent.ward === ward || (agent.responsible_wards || []).includes(ward);
+                  return agent.ward === ward;
+                }).length;
+                return (
+                  <Button
+                    key={ward}
+                    variant="outline"
+                    className="h-auto min-h-28 w-full justify-start whitespace-normal p-3 text-left"
+                    onClick={() => openWard(ward)}
+                  >
+                    <span className="flex w-full flex-col items-start gap-2">
+                      <span className="flex w-full items-center justify-between gap-1">
+                        <span className="font-semibold">Ward {ward.padStart(2, "0")}</span>
+                        <Badge variant={count > 0 ? "secondary" : "outline"} className="px-1.5 text-[10px]">{count}</Badge>
+                      </span>
+                      <span className="flex items-center gap-1 text-[11px] font-normal text-muted-foreground">
+                        <Users className="h-3 w-3" /> {contacts} contacts
+                      </span>
+                      <span className="text-[10px] font-normal text-muted-foreground">
+                        {latest ? (latest === today() ? "Updated today" : `Latest ${latest}`) : "No updates yet"}
+                      </span>
+                    </span>
                   </Button>
-                )}
+                );
+              })}
+            </div>
+            <Button variant="secondary" className="h-auto w-full justify-between py-3" onClick={() => openWard(null)}>
+              <span className="flex items-center gap-2"><CalendarDays className="h-4 w-4" /> Panchayath-wide updates</span>
+              <Badge variant="outline">{notes.filter((note) => !note.ward_number).length}</Badge>
+            </Button>
+          </div>
+        ) : (
+          <Tabs value={detailTab} onValueChange={setDetailTab} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="updates" className="gap-1.5"><History className="h-3.5 w-3.5" /> Updates</TabsTrigger>
+              <TabsTrigger value="services" className="gap-1.5"><Truck className="h-3.5 w-3.5" /> Available Services</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="updates" className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+              <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Badge variant="outline" className="font-mono text-[10px]">{today()}</Badge>
+                  <span>New update · {scopeLabel}</span>
+                </div>
+                <Textarea value={text} onChange={(event) => setText(event.target.value)} placeholder={`Write an update for ${scopeLabel.toLowerCase()}…`} rows={3} />
+                <Input value={author} onChange={(event) => setAuthor(event.target.value)} placeholder="Your mobile (optional)" className="h-9 text-xs" />
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={save} disabled={saving || !text.trim()}>
+                    {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />}
+                    {editingId ? "Update note" : "Add update"}
+                  </Button>
+                  {editingId && <Button size="sm" variant="ghost" onClick={() => { setEditingId(null); setText(""); }}><X className="mr-1 h-4 w-4" /> Cancel</Button>}
+                </div>
               </div>
-            </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2 pt-1">
-              {loading ? (
-                <p className="text-sm text-muted-foreground text-center py-6">Loading…</p>
-              ) : notes.filter((n) => n.note_date === today()).length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-6">
-                  No notes today. Check the History tab for past notes.
-                </p>
-              ) : (
-                notes.filter((n) => n.note_date === today()).map((n) => renderNote(n, true))
-              )}
-            </div>
-          </TabsContent>
+              <Tabs defaultValue="today" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="today">Today ({todayNotes.length})</TabsTrigger>
+                  <TabsTrigger value="history">History</TabsTrigger>
+                </TabsList>
+                <TabsContent value="today" className="mt-2 min-h-0 flex-1 space-y-2 overflow-y-auto">
+                  {loading ? <p className="py-5 text-center text-sm text-muted-foreground">Loading updates…</p> : todayNotes.length === 0 ? (
+                    <p className="py-5 text-center text-sm text-muted-foreground">No updates today. Past updates are in History.</p>
+                  ) : todayNotes.map((note) => renderNote(note, true))}
+                </TabsContent>
+                <TabsContent value="history" className="mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto">
+                  <div className="flex justify-center">
+                    <Calendar mode="single" selected={selectedDate} onSelect={setSelectedDate} modifiers={{ hasNote: noteDays }} modifiersClassNames={{ hasNote: "font-bold text-primary underline underline-offset-4" }} className={cn("pointer-events-auto rounded-md border p-3")} />
+                  </div>
+                  <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+                    <span className="h-2 w-2 rounded-full bg-primary" /> Days with updates ({noteDays.length})
+                  </div>
+                  {loading ? <p className="py-4 text-center text-sm text-muted-foreground">Loading…</p> : dayNotes.length === 0 ? (
+                    <p className="py-4 text-center text-sm text-muted-foreground">No updates on {selectedKey || "the selected day"}.</p>
+                  ) : dayNotes.map((note) => renderNote(note, note.note_date === today()))}
+                </TabsContent>
+              </Tabs>
+            </TabsContent>
 
-          <TabsContent value="history" className="flex-1 overflow-y-auto mt-3 space-y-3">
-            <div className="flex justify-center">
-              <Calendar
-                mode="single"
-                selected={selectedDate}
-                onSelect={setSelectedDate}
-                modifiers={{ hasNote: noteDays }}
-                modifiersClassNames={{
-                  hasNote: "font-bold text-kerala-green underline underline-offset-4",
-                }}
-                className={cn("p-3 pointer-events-auto rounded-md border")}
-              />
-            </div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground px-1">
-              <span className="w-2 h-2 rounded-full bg-kerala-green" />
-              <span>Days with notes ({noteDays.length})</span>
-            </div>
-            <div className="space-y-2">
-              {loading ? (
-                <p className="text-sm text-muted-foreground text-center py-4">Loading…</p>
-              ) : dayNotes.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  No notes on {selectedKey || "the selected day"}.
-                </p>
-              ) : (
-                dayNotes.map((n) => renderNote(n, n.note_date === today()))
+            <TabsContent value="services" className="min-h-0 flex-1 space-y-5 overflow-y-auto pt-3">
+              {servicesLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading local contacts…</p> : (
+                <>
+                  <section className="space-y-2">
+                    <div className="flex items-center gap-2 border-b pb-2">
+                      <Truck className="h-4 w-4 text-primary" />
+                      <div>
+                        <h3 className="text-sm font-semibold">Delivery Staff</h3>
+                        <p className="text-xs text-muted-foreground">P.R.O contacts assigned to this ward</p>
+                      </div>
+                      <Badge variant="secondary" className="ml-auto">{deliveryContacts.length}</Badge>
+                    </div>
+                    {deliveryContacts.length ? deliveryContacts.map(renderContact) : <p className="py-2 text-sm text-muted-foreground">No P.R.O delivery contact is listed for this ward.</p>}
+                  </section>
+
+                  <section className="space-y-2">
+                    <div className="flex items-center gap-2 border-b pb-2">
+                      <Users className="h-4 w-4 text-primary" />
+                      <div>
+                        <h3 className="text-sm font-semibold">Agent Support</h3>
+                        <p className="text-xs text-muted-foreground">Active agents responsible for this ward</p>
+                      </div>
+                      <Badge variant="secondary" className="ml-auto">{wardAgentList.length}</Badge>
+                    </div>
+                    {wardAgentList.length ? wardAgentList.map(renderContact) : <p className="py-2 text-sm text-muted-foreground">No active agent contacts are listed for this ward.</p>}
+                  </section>
+
+                  <section className="space-y-2 border-t pt-4">
+                    <h3 className="text-sm font-semibold">Community Services</h3>
+                    <p className="text-sm text-muted-foreground">
+                      For other local services, contact the ward agent team above. Add service availability, meeting details, or local updates in this ward’s Updates tab.
+                    </p>
+                  </section>
+                </>
               )}
-            </div>
-          </TabsContent>
-        </Tabs>
+            </TabsContent>
+          </Tabs>
+        )}
       </DialogContent>
     </Dialog>
   );
