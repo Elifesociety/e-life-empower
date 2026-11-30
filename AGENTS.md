@@ -2,3 +2,4 @@
 - Bundle-text program questions store field definitions in question options and responses as arrays of objects, enabling repeatable grouped entries without a separate table.
 - Keep conditional follow-up answer configuration, validation, and display helpers shared across program forms and registration views, so answer behavior stays consistent.
 - Keep question reordering logic in `src/lib/formQuestionOrder.ts` so arrow controls and drag-and-drop share tested saved-order behavior.
+- Keep ward-service writes behind an authenticated admin Edge Function; only active service contacts are publicly readable.

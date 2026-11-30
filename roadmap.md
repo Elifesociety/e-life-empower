@@ -1,7 +1,5 @@
-# Security fixes roadmap
+# Panchayath Wards and Services
 
-- [ ] Add ward cards on `/panchayaths` with individual notes, delivery contacts, agent support, and community services.
-
-- [ ] Replace only the selected broad database policies with scoped access.
-- [ ] Route the affected public, member, and admin screens through scoped server actions.
-- [ ] Verify application flows, confirm the selected scan findings, and record completion.
+- [ ] Pass ward counts into the ward dialog and open it directly from each Panchayath card.
+- [ ] Add secure per-ward service contacts with category, contact details, active status, and quick call/WhatsApp actions.
+- [ ] Verify adding, listing, and contacting a ward service in the preview.
