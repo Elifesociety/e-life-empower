@@ -2419,6 +2419,56 @@ export type Database = {
         }
         Relationships: []
       }
+      ward_services: {
+        Row: {
+          contact_name: string | null
+          created_at: string
+          details: string | null
+          id: string
+          is_active: boolean
+          mobile: string
+          panchayath_id: string
+          service_category: string
+          title: string
+          updated_at: string
+          ward_number: string
+        }
+        Insert: {
+          contact_name?: string | null
+          created_at?: string
+          details?: string | null
+          id?: string
+          is_active?: boolean
+          mobile: string
+          panchayath_id: string
+          service_category: string
+          title: string
+          updated_at?: string
+          ward_number: string
+        }
+        Update: {
+          contact_name?: string | null
+          created_at?: string
+          details?: string | null
+          id?: string
+          is_active?: boolean
+          mobile?: string
+          panchayath_id?: string
+          service_category?: string
+          title?: string
+          updated_at?: string
+          ward_number?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ward_services_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: false
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       whatsapp_bot_commands: {
         Row: {
           alt_keyword: string | null

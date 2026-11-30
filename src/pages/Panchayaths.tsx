@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Search, Users, Crown, Shield, UserCheck, Briefcase, ShoppingCart, FileText, User, CalendarDays, Trophy } from "lucide-react";
+import { ArrowLeft, MapPin, Search, Users, Crown, Shield, UserCheck, Briefcase, ShoppingCart, FileText, User, CalendarDays, Trophy, LayoutGrid } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import { PanchayathNotesDialog } from "@/components/panchayath/PanchayathNotesDi
 import { MyTeamDialog } from "@/components/panchayath/MyTeamDialog";
 import { ROLE_LABELS } from "@/hooks/usePennyekartAgents";
 import { Pencil } from "lucide-react";
+import { createWardNumbers } from "@/lib/panchayathWards";
 
 interface Panchayath {
   id: string;
@@ -21,6 +22,7 @@ interface Panchayath {
   district: string | null;
   state: string | null;
   code: string | null;
+  ward: string | null;
 }
 
 interface Metrics {
@@ -217,7 +219,7 @@ export default function Panchayaths() {
   useEffect(() => {
     (async () => {
       const [{ data: pData }, { data: aData }, { data: cData }, { data: rData }, { data: nData }] = await Promise.all([
-        supabase.from("panchayaths").select("id, name, name_ml, district, state, code").eq("is_active", true).order("name"),
+        supabase.from("panchayaths").select("id, name, name_ml, district, state, code, ward").eq("is_active", true).order("name"),
         supabase.from("pennyekart_agents").select("id, name, mobile, role, panchayath_id, responsible_panchayath_ids").eq("is_active", true),
         supabase.from("cash_collections").select("panchayath_id"),
         supabase.from("program_registrations").select("answers"),
@@ -704,14 +706,25 @@ export default function Panchayaths() {
                         </ul>
                       )}
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full text-xs"
-                      onClick={(e) => { e.stopPropagation(); setNotesFor(p); }}
-                    >
-                      <CalendarDays className="w-3.5 h-3.5 mr-1.5" /> Updation Notes
-                    </Button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={(e) => { e.stopPropagation(); setNotesFor(p); }}
+                      >
+                        <LayoutGrid className="mr-1.5 h-3.5 w-3.5" /> Wards
+                        <Badge variant="outline" className="ml-auto px-1.5 py-0 text-[10px]">{createWardNumbers(p.ward).length}</Badge>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={(e) => { e.stopPropagation(); setNotesFor(p); }}
+                      >
+                        <CalendarDays className="mr-1.5 h-3.5 w-3.5" /> Updation Notes
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               );
@@ -728,6 +741,7 @@ export default function Panchayaths() {
       <PanchayathNotesDialog
         panchayathId={notesFor?.id ?? null}
         panchayathName={notesFor?.name}
+        wardCount={notesFor?.ward ?? null}
         open={!!notesFor}
         onOpenChange={(o) => !o && setNotesFor(null)}
       />

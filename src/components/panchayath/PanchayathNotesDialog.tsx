@@ -19,12 +19,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { supabase } from "@/integrations/supabase/client";
 import { ROLE_LABELS } from "@/hooks/usePennyekartAgents";
 import { useToast } from "@/hooks/use-toast";
 import { createWardNumbers } from "@/lib/panchayathWards";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/useAuth";
 
 interface Note {
   id: string;
@@ -34,6 +36,29 @@ interface Note {
   author_name: string | null;
   author_mobile: string | null;
 }
+
+interface WardService {
+  id: string;
+  service_category: string;
+  title: string;
+  contact_name: string | null;
+  mobile: string;
+  details: string | null;
+}
+
+const SERVICE_CATEGORIES = [
+  { value: "delivery_staff", label: "Delivery staff" },
+  { value: "community_service", label: "Community service" },
+  { value: "other", label: "Other local contact" },
+];
+
+const emptyServiceDraft = {
+  service_category: "community_service",
+  title: "",
+  contact_name: "",
+  mobile: "",
+  details: "",
+};
 
 interface WardAgent {
   id: string;
@@ -64,11 +89,18 @@ const fromKey = (k: string) => {
 
 export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount, open, onOpenChange }: Props) {
   const { toast } = useToast();
+  const { adminToken, isAdmin, isSuperAdmin } = useAuth();
+  const canManageWardServices = Boolean(adminToken || isAdmin || isSuperAdmin);
   const [notes, setNotes] = useState<Note[]>([]);
   const [agents, setAgents] = useState<WardAgent[]>([]);
+  const [wardServices, setWardServices] = useState<WardService[]>([]);
   const [loading, setLoading] = useState(false);
   const [servicesLoading, setServicesLoading] = useState(false);
+  const [wardServicesLoading, setWardServicesLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [serviceSaving, setServiceSaving] = useState(false);
+  const [serviceFormOpen, setServiceFormOpen] = useState(false);
+  const [serviceDraft, setServiceDraft] = useState(emptyServiceDraft);
   const [text, setText] = useState("");
   const [author, setAuthor] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -113,6 +145,28 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
     setServicesLoading(false);
   }, [panchayathId, toast]);
 
+  const loadWardServices = useCallback(async () => {
+    if (!panchayathId || !selectedWard) {
+      setWardServices([]);
+      return;
+    }
+    setWardServicesLoading(true);
+    const { data, error } = await supabase
+      .from("ward_services")
+      .select("id, service_category, title, contact_name, mobile, details")
+      .eq("panchayath_id", panchayathId)
+      .eq("ward_number", selectedWard)
+      .eq("is_active", true)
+      .order("service_category")
+      .order("title");
+    if (error) {
+      toast({ title: "Could not load ward services", description: error.message, variant: "destructive" });
+    } else {
+      setWardServices((data as WardService[]) || []);
+    }
+    setWardServicesLoading(false);
+  }, [panchayathId, selectedWard, toast]);
+
   useEffect(() => {
     if (!open) return;
     setText("");
@@ -128,6 +182,11 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
     void load();
     void loadAgents();
   }, [open, panchayathId, load, loadAgents]);
+
+  useEffect(() => {
+    if (!open || selectedWard === undefined || selectedWard === null) return;
+    void loadWardServices();
+  }, [open, selectedWard, loadWardServices]);
 
   const wardNotes = useMemo(
     () => notes.filter((note) => note.ward_number === selectedWard),
@@ -160,12 +219,37 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
   }, [agents, panchayathId, selectedWard]);
   const deliveryContacts = wardAgentList.filter((agent) => agent.role === "pro");
 
-  const openWard = (ward: string | null) => {
+  const openWard = (ward: string | null | undefined) => {
     setSelectedWard(ward);
     setDetailTab("updates");
     setText("");
     setEditingId(null);
     setSelectedDate(new Date());
+    setServiceFormOpen(false);
+    setServiceDraft(emptyServiceDraft);
+  };
+
+  const addWardService = async () => {
+    if (!panchayathId || !selectedWard || !serviceDraft.title.trim() || !serviceDraft.mobile.trim()) return;
+    setServiceSaving(true);
+    const { data, error } = await supabase.functions.invoke("ward-services", {
+      body: {
+        action: "add",
+        panchayath_id: panchayathId,
+        ward_number: selectedWard,
+        ...serviceDraft,
+      },
+      headers: adminToken ? { "x-admin-token": adminToken } : {},
+    });
+    setServiceSaving(false);
+    if (error || data?.error) {
+      toast({ title: "Could not add service", description: data?.error || error?.message || "Please try again.", variant: "destructive" });
+      return;
+    }
+    setServiceDraft(emptyServiceDraft);
+    setServiceFormOpen(false);
+    toast({ title: "Service added", description: "This contact is now available for the ward." });
+    await loadWardServices();
   };
 
   const save = async () => {
@@ -249,6 +333,32 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
     );
   };
 
+  const renderWardService = (service: WardService) => {
+    const mobile = service.mobile.replace(/\D/g, "");
+    const category = SERVICE_CATEGORIES.find((item) => item.value === service.service_category)?.label ?? service.service_category;
+    return (
+      <div key={service.id} className="flex items-start gap-3 border-b py-3 last:border-b-0">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium">{service.title}</p>
+            <Badge variant="outline" className="text-[10px]">{category}</Badge>
+          </div>
+          {service.contact_name && <p className="mt-0.5 text-xs text-muted-foreground">{service.contact_name}</p>}
+          {service.details && <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">{service.details}</p>}
+          <p className="mt-1 font-mono text-xs text-muted-foreground">{service.mobile}</p>
+        </div>
+        <div className="flex shrink-0 gap-1.5">
+          <Button size="icon" variant="outline" className="h-8 w-8" asChild aria-label={`Call ${service.title}`}>
+            <a href={`tel:${mobile}`}><Phone className="h-4 w-4" /></a>
+          </Button>
+          <Button size="icon" variant="outline" className="h-8 w-8" asChild aria-label={`WhatsApp ${service.title}`}>
+            <a href={`https://wa.me/${mobile}`} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4" /></a>
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
   const todayNotes = wardNotes.filter((note) => note.note_date === today());
   const scopeLabel = selectedWard === null ? "Panchayath updates" : `Ward ${selectedWard}`;
 
@@ -258,7 +368,7 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             {selectedWard !== undefined && (
-              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Back to wards" onClick={() => openWard(undefined as unknown as null)}>
+              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Back to wards" onClick={() => openWard(undefined)}>
                 <ArrowLeft className="h-4 w-4" />
               </Button>
             )}
@@ -365,6 +475,63 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
             </TabsContent>
 
             <TabsContent value="services" className="min-h-0 flex-1 space-y-5 overflow-y-auto pt-3">
+              {selectedWard !== null && selectedWard !== undefined && (
+                <section className="space-y-3">
+                  <div className="flex items-center gap-3 border-b pb-2">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-semibold">Community & Local Services</h3>
+                      <p className="text-xs text-muted-foreground">Contacts available in this ward</p>
+                    </div>
+                    {canManageWardServices && (
+                      <Button size="sm" onClick={() => { setServiceFormOpen((value) => !value); setServiceDraft(emptyServiceDraft); }}>
+                        <Plus className="mr-1.5 h-4 w-4" /> Add Service
+                      </Button>
+                    )}
+                    <Badge variant="secondary">{wardServices.length}</Badge>
+                  </div>
+                  {serviceFormOpen && canManageWardServices && (
+                    <div className="space-y-3 rounded-md border bg-muted/30 p-3">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium">Service type</label>
+                          <Select value={serviceDraft.service_category} onValueChange={(value) => setServiceDraft((draft) => ({ ...draft, service_category: value }))}>
+                            <SelectTrigger><SelectValue placeholder="Choose a type" /></SelectTrigger>
+                            <SelectContent>
+                              {SERVICE_CATEGORIES.map((category) => <SelectItem key={category.value} value={category.value}>{category.label}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium">Service name</label>
+                          <Input value={serviceDraft.title} onChange={(event) => setServiceDraft((draft) => ({ ...draft, title: event.target.value }))} placeholder="e.g. Community health support" maxLength={120} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium">Contact name</label>
+                          <Input value={serviceDraft.contact_name} onChange={(event) => setServiceDraft((draft) => ({ ...draft, contact_name: event.target.value }))} placeholder="Name (optional)" maxLength={120} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium">Mobile number</label>
+                          <Input type="tel" inputMode="tel" value={serviceDraft.mobile} onChange={(event) => setServiceDraft((draft) => ({ ...draft, mobile: event.target.value }))} placeholder="Mobile number" maxLength={24} />
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium">Details</label>
+                        <Textarea value={serviceDraft.details} onChange={(event) => setServiceDraft((draft) => ({ ...draft, details: event.target.value }))} placeholder="Availability or other useful details (optional)" rows={2} maxLength={1000} />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => { setServiceFormOpen(false); setServiceDraft(emptyServiceDraft); }}>Cancel</Button>
+                        <Button size="sm" onClick={() => void addWardService()} disabled={serviceSaving || !serviceDraft.title.trim() || !serviceDraft.mobile.trim()}>
+                          {serviceSaving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />}
+                          Save Service
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                  {wardServicesLoading ? <p className="py-4 text-center text-sm text-muted-foreground">Loading services…</p> : wardServices.length ? (
+                    <div>{wardServices.map(renderWardService)}</div>
+                  ) : <p className="py-3 text-sm text-muted-foreground">No local services are listed for this ward yet.</p>}
+                </section>
+              )}
               {servicesLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading local contacts…</p> : (
                 <>
                   <section className="space-y-2">
@@ -391,12 +558,6 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
                     {wardAgentList.length ? wardAgentList.map(renderContact) : <p className="py-2 text-sm text-muted-foreground">No active agent contacts are listed for this ward.</p>}
                   </section>
 
-                  <section className="space-y-2 border-t pt-4">
-                    <h3 className="text-sm font-semibold">Community Services</h3>
-                    <p className="text-sm text-muted-foreground">
-                      For other local services, contact the ward agent team above. Add service availability, meeting details, or local updates in this ward’s Updates tab.
-                    </p>
-                  </section>
                 </>
               )}
             </TabsContent>
