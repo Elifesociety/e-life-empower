@@ -46,6 +46,20 @@ interface RegistrationsTableProps {
   onRefresh?: () => void;
 }
 
+const formatBundleFieldValue = (field: BundleTextField, value: unknown): string => {
+  if (value === undefined || value === null || value === "") return "-";
+  if (field.type === "yes_no" && typeof value === "object" && !Array.isArray(value)) {
+    const answer = value as { value?: string; followup?: unknown };
+    const choice = answer.value === "yes" ? "Yes" : answer.value === "no" ? "No" : "";
+    const followup = Array.isArray(answer.followup)
+      ? answer.followup.map(String).filter(Boolean).join(", ")
+      : "";
+    return [choice, followup].filter(Boolean).join(" — ") || "-";
+  }
+  if (Array.isArray(value)) return value.map(String).join(", ") || "-";
+  return String(value);
+};
+
 export function RegistrationsTable({
   programName,
   questions,
@@ -602,17 +616,50 @@ export function RegistrationsTable({
               {sortedQuestions.length > 0 && (
                 <div className="space-y-3">
                   <p className="text-xs text-muted-foreground uppercase tracking-wide">Additional Information</p>
-                  {sortedQuestions.map((question) => (
-                    <div key={question.id} className="space-y-1">
-                      <p className="text-sm font-medium text-muted-foreground">
-                        {question.question_text}
-                        {question.is_required && <span className="text-destructive ml-1">*</span>}
-                      </p>
-                      <p className="text-foreground">
-                        {getAnswerDisplay(selectedRegistration, question.id)}
-                      </p>
-                    </div>
-                  ))}
+                  {sortedQuestions.map((question) => {
+                    const answer = (selectedRegistration.answers as Record<string, unknown>)[question.id];
+                    const fields = question.question_type === "bundle_text"
+                      ? (((question.options as { fields?: BundleTextField[] } | null)?.fields) || [])
+                      : [];
+                    const entries = Array.isArray(answer) ? answer as Record<string, unknown>[] : [];
+
+                    return (
+                      <div key={question.id} className="space-y-2">
+                        <p className="text-sm font-medium text-muted-foreground">
+                          {question.question_text}
+                          {question.is_required && <span className="text-destructive ml-1">*</span>}
+                        </p>
+                        {question.question_type === "bundle_text" && fields.length > 0 && entries.length > 0 ? (
+                          <div className="overflow-x-auto rounded-md border">
+                            <Table className="min-w-[640px]">
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead className="w-24">Section</TableHead>
+                                  {fields.map((field) => (
+                                    <TableHead key={field.id}>{field.label}</TableHead>
+                                  ))}
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {entries.map((entry, index) => (
+                                  <TableRow key={`${question.id}-${index}`}>
+                                    <TableCell className="font-medium">Entry {index + 1}</TableCell>
+                                    {fields.map((field) => (
+                                      <TableCell key={field.id} className="whitespace-normal">
+                                        {formatBundleFieldValue(field, entry?.[field.id])}
+                                      </TableCell>
+                                    ))}
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        ) : (
+                          <p className="text-foreground">{getAnswerDisplay(selectedRegistration, question.id)}</p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
