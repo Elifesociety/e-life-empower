@@ -4,7 +4,7 @@ import { agentMayManageWardServices, mayManageWardServices, type WardServiceAgen
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-token, x-samrabhaka-token",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-token, x-samrabhaka-token, x-caller-mobile",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -98,6 +98,23 @@ async function verifyAgentToken(
   }
 }
 
+async function verifyAgentMobile(
+  db: ReturnType<typeof createClient>,
+  mobile: string,
+): Promise<WardServiceAgent | null> {
+  const normalizedMobile = mobile.replace(/\D/g, "");
+  if (normalizedMobile.length < 10 || normalizedMobile.length > 15) return null;
+  const { data, error } = await db
+    .from("pennyekart_agents")
+    .select("role, panchayath_id, responsible_panchayath_ids, is_active")
+    .eq("mobile", normalizedMobile)
+    .eq("is_active", true)
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as WardServiceAgent;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -120,6 +137,7 @@ serve(async (req) => {
     );
     if (!adminAuthorized) {
       const agentToken = req.headers.get("x-samrabhaka-token");
+      const callerMobile = req.headers.get("x-caller-mobile");
       const agent = agentToken
         ? await verifyAgentToken(
           db,
@@ -127,8 +145,10 @@ serve(async (req) => {
           Deno.env.get("SAMRABHAKA_TOKEN_SECRET") || serviceRoleKey,
           serviceRoleKey,
         )
-        : null;
-      if (!agent) return json({ error: "Sign in to an active agent account or administrator account to add a service." }, 401);
+        : callerMobile
+          ? await verifyAgentMobile(db, callerMobile)
+          : null;
+      if (!agent) return json({ error: "Use the registered mobile session for an active agent or an administrator account to add a service." }, 401);
       if (!agentMayManageWardServices(agent, panchayathId)) {
         return json({ error: "Your agent account is not assigned to this Panchayath." }, 403);
       }

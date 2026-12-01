@@ -93,6 +93,8 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
   const { toast } = useToast();
   const { adminToken, isAdmin, isSuperAdmin } = useAuth();
   const { token: agentToken, agent: currentAgent } = useSamrabhakaAuth();
+  const [mobileAgentCanManage, setMobileAgentCanManage] = useState(false);
+  const [callerMobile, setCallerMobile] = useState<string | null>(null);
   const agentRoleCanAddServices = Boolean(
     currentAgent && ["super_admin_partner", "team_leader", "coordinator", "group_leader", "pro"].includes(currentAgent.role),
   );
@@ -104,7 +106,9 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
     ),
   );
   const canManageWardServices = Boolean(
-    adminToken || isAdmin || isSuperAdmin || (agentToken && agentRoleCanAddServices && agentHasPanchayathScope),
+    adminToken || isAdmin || isSuperAdmin ||
+    (agentToken && agentRoleCanAddServices && agentHasPanchayathScope) ||
+    mobileAgentCanManage,
   );
   const [notes, setNotes] = useState<Note[]>([]);
   const [agents, setAgents] = useState<WardAgent[]>([]);
@@ -123,6 +127,44 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
   const [selectedWard, setSelectedWard] = useState<string | null | undefined>(undefined);
   const [detailTab, setDetailTab] = useState("updates");
   const wardNumbers = useMemo(() => createWardNumbers(wardCount), [wardCount]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setMobileAgentCanManage(false);
+    setCallerMobile(null);
+    if (!open || !panchayathId || agentToken) return () => { cancelled = true; };
+
+    let mobile = "";
+    try {
+      if (localStorage.getItem("elife_gate_status") !== "verified") return () => { cancelled = true; };
+      mobile = (localStorage.getItem("elife_status_mobile") || "").replace(/\D/g, "");
+    } catch {
+      return () => { cancelled = true; };
+    }
+    if (mobile.length < 10 || mobile.length > 15) return () => { cancelled = true; };
+
+    void (async () => {
+      const { data, error } = await supabase
+        .from("pennyekart_agents")
+        .select("role, panchayath_id, responsible_panchayath_ids")
+        .eq("mobile", mobile)
+        .eq("is_active", true)
+        .limit(1)
+        .maybeSingle();
+      if (cancelled || error || !data) return;
+
+      const allowedRole = ["super_admin_partner", "team_leader", "coordinator", "group_leader", "pro"].includes(data.role);
+      const inScope = data.role === "super_admin_partner" ||
+        data.panchayath_id === panchayathId ||
+        (data.responsible_panchayath_ids || []).includes(panchayathId);
+      if (allowedRole && inScope) {
+        setCallerMobile(mobile);
+        setMobileAgentCanManage(true);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [agentToken, open, panchayathId]);
 
   const load = useCallback(async () => {
     if (!panchayathId) return;
@@ -258,7 +300,9 @@ export function PanchayathNotesDialog({ panchayathId, panchayathName, wardCount,
         ? { "x-admin-token": adminToken }
         : agentToken
           ? { "x-samrabhaka-token": agentToken }
-          : {},
+          : callerMobile
+            ? { "x-caller-mobile": callerMobile }
+            : {},
     });
     setServiceSaving(false);
     if (error || data?.error) {
