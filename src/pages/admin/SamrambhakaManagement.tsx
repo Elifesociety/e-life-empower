@@ -9,12 +9,14 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Loader2, Pencil, Trash2, Plus, ArrowLeft, ListChecks, Briefcase, PieChart, CheckCircle2, Circle } from "lucide-react";
+import { Loader2, Pencil, Trash2, Plus, ArrowLeft, ListChecks, Briefcase, PieChart, CheckCircle2, Circle, Users, KeyRound, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { validateNewPassword } from "@/lib/samrabhakaPassword";
 
 interface AgentProject {
   id: string;
@@ -61,6 +63,34 @@ async function callAdmin(token: string, action: string, payload: Record<string, 
   return data;
 }
 
+async function callPennyekartAdmin(action: string, payload: Record<string, unknown> = {}) {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  const accessToken = sessionData.session?.access_token;
+  if (sessionError || !accessToken) throw new Error("Please sign in again to continue.");
+
+  const { data, error } = await supabase.functions.invoke("pennyekart-agents", {
+    body: { action, ...payload },
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (error) throw new Error(error.message);
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+interface SamrambhakaUser {
+  agent_id: string;
+  name: string;
+  mobile: string;
+  role: string;
+  ward: string | null;
+  is_active: boolean;
+  panchayath_name: string | null;
+  district: string | null;
+  account_created_at: string;
+  last_login_at: string | null;
+  project_count: number;
+}
+
 export default function SamrambhakaManagement() {
   const { isSuperAdmin, adminToken } = useAuth();
   if (!isSuperAdmin) return <Navigate to="/unauthorized" replace />;
@@ -84,6 +114,7 @@ export default function SamrambhakaManagement() {
           <TabsList>
             <TabsTrigger value="projects"><Briefcase className="w-4 h-4 mr-2" />Projects</TabsTrigger>
             <TabsTrigger value="plans"><PieChart className="w-4 h-4 mr-2" />Budget Plans</TabsTrigger>
+            <TabsTrigger value="users"><Users className="w-4 h-4 mr-2" />Users</TabsTrigger>
           </TabsList>
 
           <TabsContent value="projects" className="mt-4">
@@ -93,9 +124,203 @@ export default function SamrambhakaManagement() {
           <TabsContent value="plans" className="mt-4">
             <BudgetPlansAdmin token={token} />
           </TabsContent>
+
+          <TabsContent value="users" className="mt-4">
+            <SamrambhakaUsersAdmin />
+          </TabsContent>
         </Tabs>
       </div>
     </Layout>
+  );
+}
+
+function SamrambhakaUsersAdmin() {
+  const [users, setUsers] = useState<SamrambhakaUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [selectedUser, setSelectedUser] = useState<SamrambhakaUser | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await callPennyekartAdmin("list_samrambhaka_users");
+      setUsers(result.users || []);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to load users");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const roles = useMemo(() => Array.from(new Set(users.map((user) => user.role))).sort(), [users]);
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return users.filter((user) => {
+      if (roleFilter !== "all" && user.role !== roleFilter) return false;
+      if (!query) return true;
+      return [user.name, user.mobile, user.role, user.panchayath_name || "", user.district || ""]
+        .some((value) => value.toLowerCase().includes(query));
+    });
+  }, [users, search, roleFilter]);
+
+  const formatDate = (value: string | null) => value ? new Date(value).toLocaleDateString() : "—";
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Samrambhaka Users</CardTitle>
+          <CardDescription>{filtered.length} shown · {users.length} registered accounts</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-[1fr_220px]">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input className="pl-9" placeholder="Search name, mobile, Panchayath or district" value={search} onChange={(event) => setSearch(event.target.value)} />
+            </div>
+            <Select value={roleFilter} onValueChange={setRoleFilter}>
+              <SelectTrigger><SelectValue placeholder="Filter by role" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All roles</SelectItem>
+                {roles.map((role) => <SelectItem key={role} value={role}>{role.replaceAll("_", " ")}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {loading ? (
+            <div className="flex justify-center py-8"><Loader2 className="animate-spin" /></div>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>User</TableHead>
+                    <TableHead>Mobile</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead>Projects</TableHead>
+                    <TableHead>Registered</TableHead>
+                    <TableHead>Last login</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Password</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((user) => (
+                    <TableRow key={user.agent_id}>
+                      <TableCell className="font-medium">{user.name}</TableCell>
+                      <TableCell className="whitespace-nowrap">{user.mobile}</TableCell>
+                      <TableCell><Badge variant="outline">{user.role.replaceAll("_", " ")}</Badge></TableCell>
+                      <TableCell>
+                        <div>{user.panchayath_name || "—"}{user.ward ? ` · Ward ${user.ward}` : ""}</div>
+                        {user.district && <div className="text-xs text-muted-foreground">{user.district}</div>}
+                      </TableCell>
+                      <TableCell>{user.project_count}</TableCell>
+                      <TableCell className="whitespace-nowrap">{formatDate(user.account_created_at)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{formatDate(user.last_login_at)}</TableCell>
+                      <TableCell><Badge variant={user.is_active ? "default" : "secondary"}>{user.is_active ? "Active" : "Inactive"}</Badge></TableCell>
+                      <TableCell className="text-right">
+                        <Button size="sm" variant="outline" onClick={() => setSelectedUser(user)}>
+                          <KeyRound className="mr-2 h-4 w-4" />Reset
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {filtered.length === 0 && (
+                    <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">{users.length ? "No matching users" : "No registered Samrambhaka users"}</TableCell></TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      {selectedUser && (
+        <ResetSamrambhakaPasswordDialog
+          key={selectedUser.agent_id}
+          user={selectedUser}
+          onClose={() => setSelectedUser(null)}
+          onSaved={() => { setSelectedUser(null); void load(); }}
+        />
+      )}
+    </>
+  );
+}
+
+function ResetSamrambhakaPasswordDialog({ user, onClose, onSaved }: { user: SamrambhakaUser; onClose: () => void; onSaved: () => void }) {
+  const [mode, setMode] = useState<"set_new_password" | "require_new_password">("require_new_password");
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const reset = async () => {
+    if (mode === "set_new_password") {
+      const validationError = validateNewPassword(password, confirmation);
+      if (validationError) {
+        toast.error(validationError);
+        return;
+      }
+    } else if (!window.confirm(`${user.name} will need to create a new password the next time they sign in. Continue?`)) {
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await callPennyekartAdmin("reset_samrambhaka_password", {
+        agent_id: user.agent_id,
+        mode,
+        ...(mode === "set_new_password" ? { new_password: password } : {}),
+      });
+      toast.success(mode === "set_new_password" ? "Password updated" : "User will create a new password at next sign-in");
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to reset password");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Reset Samrambhaka Password</DialogTitle>
+          <DialogDescription>{user.name} · {user.mobile}</DialogDescription>
+        </DialogHeader>
+        <RadioGroup value={mode} onValueChange={(value) => setMode(value as typeof mode)} className="space-y-3">
+          <div className="flex items-start gap-3 rounded-md border p-3">
+            <RadioGroupItem value="require_new_password" id="require-new-password" className="mt-1" />
+            <Label htmlFor="require-new-password" className="cursor-pointer space-y-1">
+              <span className="block">Ask user to create a new password</span>
+              <span className="block text-xs font-normal text-muted-foreground">Their next sign-in will prompt them to set one.</span>
+            </Label>
+          </div>
+          <div className="flex items-start gap-3 rounded-md border p-3">
+            <RadioGroupItem value="set_new_password" id="set-new-password" className="mt-1" />
+            <Label htmlFor="set-new-password" className="cursor-pointer space-y-1">
+              <span className="block">Set a new password now</span>
+              <span className="block text-xs font-normal text-muted-foreground">Share it with the user through a secure channel.</span>
+            </Label>
+          </div>
+        </RadioGroup>
+        {mode === "set_new_password" && (
+          <div className="space-y-3">
+            <div className="space-y-1.5"><Label htmlFor="samrambhaka-new-password">New password</Label><Input id="samrambhaka-new-password" type="password" autoComplete="new-password" maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="samrambhaka-confirm-password">Confirm password</Label><Input id="samrambhaka-confirm-password" type="password" autoComplete="new-password" maxLength={128} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></div>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant={mode === "require_new_password" ? "destructive" : "default"} onClick={reset} disabled={saving}>
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {mode === "require_new_password" ? "Require new password" : "Set password"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
