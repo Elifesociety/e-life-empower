@@ -185,7 +185,7 @@ function SamrambhakaUsersAdmin() {
               <SelectTrigger><SelectValue placeholder="Filter by role" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All roles</SelectItem>
-                {roles.map((role) => <SelectItem key={role} value={role}>{role.replaceAll("_", " ")}</SelectItem>)}
+                {roles.map((role) => <SelectItem key={role} value={role}>{role.replace(/_/g, " ")}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -213,7 +213,7 @@ function SamrambhakaUsersAdmin() {
                     <TableRow key={user.agent_id}>
                       <TableCell className="font-medium">{user.name}</TableCell>
                       <TableCell className="whitespace-nowrap">{user.mobile}</TableCell>
-                      <TableCell><Badge variant="outline">{user.role.replaceAll("_", " ")}</Badge></TableCell>
+                      <TableCell><Badge variant="outline">{user.role.replace(/_/g, " ")}</Badge></TableCell>
                       <TableCell>
                         <div>{user.panchayath_name || "—"}{user.ward ? ` · Ward ${user.ward}` : ""}</div>
                         {user.district && <div className="text-xs text-muted-foreground">{user.district}</div>}
