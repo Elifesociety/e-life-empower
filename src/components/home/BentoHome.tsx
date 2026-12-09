@@ -1,6 +1,19 @@
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Sparkles, Users, Heart, Sprout, Target, Eye, MapPin, Calendar, LogIn } from "lucide-react";
+import { 
+  ArrowUpRight, 
+  Sparkles, 
+  Users, 
+  Heart, 
+  Target, 
+  Eye, 
+  MapPin, 
+  Calendar, 
+  LogIn, 
+  UserPlus, 
+  Share2 
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 
 import farmelifeLogo from "@/assets/divisions/farmelife.png";
 import organelifeLogo from "@/assets/divisions/organelife.png";
@@ -9,8 +22,6 @@ import entrelifeLogo from "@/assets/divisions/entrelife.png";
 import embryoLogo from "@/assets/divisions/embryo.png";
 import avalLogo from "@/assets/divisions/aval.jpg";
 import pennyekartLogo from "@/assets/divisions/pennyekart.png";
-import { ArrowUpRight, Sparkles, Users, Heart, Sprout, Target, Eye, MapPin, Calendar, LogIn, UserPlus } from "lucide-react";
-
 
 const divisions = [
   { id: "farmelife", name: "Farmelife", nameMl: "ഫാർമെലൈഫ്", logo: farmelifeLogo },
@@ -23,6 +34,21 @@ const divisions = [
 ];
 
 export function BentoHome({ afterHero }: { afterHero?: React.ReactNode } = {}) {
+  const handleShare = () => {
+    const url = `${window.location.origin}/register-agent`;
+    const message = `Join e-Life Society as a community agent! Register here: ${url}`;
+    const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+
+    if (navigator.share) {
+      navigator.share({ title: "e-Life Agent Registration", text: message, url }).catch(() => {});
+    } else {
+      window.open(whatsappUrl, "_blank");
+    }
+
+    navigator.clipboard?.writeText(url);
+    toast.success("Registration link copied & opened!");
+  };
+
   return (
     <section className="relative py-8 md:py-12">
       <div className="container space-y-6 md:space-y-8">
@@ -45,25 +71,40 @@ export function BentoHome({ afterHero }: { afterHero?: React.ReactNode } = {}) {
                 and income-generation, rooted at the panchayath level.
               </p>
             </div>
-                        <div className="relative flex flex-wrap gap-3 mt-6">
+
+            <div className="relative flex flex-wrap items-center gap-3 mt-6">
               <Button asChild size="lg" variant="secondary" className="gap-2 rounded-full">
-               
+                <Link to="/programs">
+                  View Programs <ArrowUpRight className="h-4 w-4" />
+                </Link>
               </Button>
-              <Button asChild size="lg" className="gap-2 rounded-full bg-white/20 hover:bg-white/30 text-white backdrop-blur border border-white/30 shadow-sm">
+
+              <Button
+                asChild
+                size="lg"
+                className="gap-2 rounded-full bg-white/20 hover:bg-white/30 text-white backdrop-blur border border-white/30 shadow-sm"
+              >
                 <Link to="/register-agent">
                   <UserPlus className="h-4 w-4" /> Agent Registration
                 </Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="gap-2 rounded-full border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
-                
-              </Button>
-            </div>
 
-            <div className="relative flex flex-wrap gap-3 mt-6">
-              <Button asChild size="lg" variant="secondary" className="gap-2 rounded-full">
-                <Link to="/programs">View Programs <ArrowUpRight className="h-4 w-4" /></Link>
+              <Button
+                type="button"
+                size="lg"
+                variant="outline"
+                onClick={handleShare}
+                className="gap-2 rounded-full border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+              >
+                <Share2 className="h-4 w-4" /> Share on WhatsApp
               </Button>
-              <Button asChild size="lg" variant="outline" className="gap-2 rounded-full border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
+
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="gap-2 rounded-full border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+              >
                 <Link to="/about">About Us</Link>
               </Button>
             </div>
@@ -103,7 +144,10 @@ export function BentoHome({ afterHero }: { afterHero?: React.ReactNode } = {}) {
 
         <div className="grid grid-cols-6 auto-rows-[minmax(120px,auto)] gap-3 md:gap-4">
           {/* Stat — Divisions */}
-          <Link to="/divisions" className="col-span-3 lg:col-span-2 rounded-3xl bg-card border border-border/60 p-5 md:p-6 flex flex-col justify-between hover:border-primary/40 hover:shadow-lg transition group">
+          <Link
+            to="/divisions"
+            className="col-span-3 lg:col-span-2 rounded-3xl bg-card border border-border/60 p-5 md:p-6 flex flex-col justify-between hover:border-primary/40 hover:shadow-lg transition group"
+          >
             <div className="flex items-start justify-between">
               <div className="h-11 w-11 rounded-2xl bg-primary/10 flex items-center justify-center">
                 <Users className="h-5 w-5 text-primary" />
@@ -134,7 +178,10 @@ export function BentoHome({ afterHero }: { afterHero?: React.ReactNode } = {}) {
                 <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Our Wings</p>
                 <h2 className="font-display text-2xl md:text-3xl font-bold">Seven Divisions</h2>
               </div>
-              <Link to="/divisions" className="text-xs font-medium text-primary inline-flex items-center gap-1 hover:gap-1.5 transition-all">
+              <Link
+                to="/divisions"
+                className="text-xs font-medium text-primary inline-flex items-center gap-1 hover:gap-1.5 transition-all"
+              >
                 All <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -194,12 +241,17 @@ export function BentoHome({ afterHero }: { afterHero?: React.ReactNode } = {}) {
               </p>
             </div>
             <Button asChild size="lg" variant="secondary" className="rounded-full gap-2 shrink-0">
-              <Link to="/programs">Browse Programs <ArrowUpRight className="h-4 w-4" /></Link>
+              <Link to="/programs">
+                Browse Programs <ArrowUpRight className="h-4 w-4" />
+              </Link>
             </Button>
           </div>
 
           {/* Contact tile */}
-          <Link to="/contact" className="col-span-6 lg:col-span-2 rounded-3xl bg-gradient-to-br from-primary/15 to-accent/15 border border-primary/20 p-6 flex flex-col justify-between hover:shadow-lg transition group">
+          <Link
+            to="/contact"
+            className="col-span-6 lg:col-span-2 rounded-3xl bg-gradient-to-br from-primary/15 to-accent/15 border border-primary/20 p-6 flex flex-col justify-between hover:shadow-lg transition group"
+          >
             <div className="h-11 w-11 rounded-2xl bg-background/70 flex items-center justify-center">
               <Heart className="h-5 w-5 text-primary" />
             </div>
