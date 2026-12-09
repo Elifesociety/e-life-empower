@@ -55,7 +55,7 @@ export function BentoHome({ afterHero }: { afterHero?: React.ReactNode } = {}) {
                 </Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="gap-2 rounded-full border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
-                <Link to="/about">About Us</Link>
+                
               </Button>
             </div>
 
