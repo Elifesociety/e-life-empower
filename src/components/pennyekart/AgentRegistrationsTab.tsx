@@ -17,6 +17,8 @@ import {
   Clock,
   AlertCircle,
   RefreshCw,
+  GraduationCap,
+  Calendar,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -30,18 +32,23 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+interface ApplicantAgent extends PennyekartAgent {
+  age?: number | null;
+  education_qualification?: string | null;
+}
+
 interface Props {
   onAgentApproved?: () => void;
   onEditAgent?: (agent: PennyekartAgent) => void;
 }
 
 export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
-  const [agents, setAgents] = useState<PennyekartAgent[]>([]);
+  const [agents, setAgents] = useState<ApplicantAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [panchayathFilter, setPanchayathFilter] = useState("all");
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
-  const [rejectingAgent, setRejectingAgent] = useState<PennyekartAgent | null>(null);
+  const [rejectingAgent, setRejectingAgent] = useState<ApplicantAgent | null>(null);
   const [panchayaths, setPanchayaths] = useState<{ id: string; name: string }[]>([]);
 
   const fetchRegistrations = async () => {
@@ -79,7 +86,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
   }, []);
 
   // One-click approval
-  const handleApprove = async (agent: PennyekartAgent) => {
+  const handleApprove = async (agent: ApplicantAgent) => {
     setActionLoadingId(agent.id);
     try {
       const { error } = await supabase
@@ -127,7 +134,9 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
       const matchesSearch =
         !search ||
         agent.name.toLowerCase().includes(search.toLowerCase()) ||
-        agent.mobile.includes(search);
+        agent.mobile.includes(search) ||
+        (agent.education_qualification &&
+          agent.education_qualification.toLowerCase().includes(search.toLowerCase()));
       const matchesPanchayath =
         panchayathFilter === "all" || agent.panchayath_id === panchayathFilter;
       return matchesSearch && matchesPanchayath;
@@ -203,7 +212,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name or mobile..."
+                placeholder="Search by name, mobile, or qualification..."
                 className="pl-9 h-9"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -225,6 +234,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Applicant</TableHead>
+                  <TableHead>Age & Qualification</TableHead>
                   <TableHead>Applied Role</TableHead>
                   <TableHead>Location</TableHead>
                   <TableHead>Reports To</TableHead>
@@ -234,30 +244,15 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
               </TableHeader>
               <TableBody>
                 {loading ? (
-      <TableCell>
-  <div className="font-medium text-sm">{agent.name}</div>
-  <div className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
-    {agent.age && <span>Age: {agent.age}</span>}
-    {agent.age && agent.education_qualification && <span>•</span>}
-    {agent.education_qualification && <span>{agent.education_qualification}</span>}
-  </div>
-  <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-    <Phone className="h-3 w-3" />
-    <a href={`tel:${agent.mobile}`} className="hover:underline">
-      {agent.mobile}
-    </a>
-  </div>
-</TableCell>
-
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8">
+                    <TableCell colSpan={7} className="text-center py-8">
                       <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary mb-2" />
                       <p className="text-xs text-muted-foreground">Loading pending applications...</p>
                     </TableCell>
                   </TableRow>
                 ) : filteredAgents.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                       <CheckCircle className="h-8 w-8 text-emerald-500 mx-auto mb-2 opacity-80" />
                       <p className="text-sm font-medium">No pending agent registrations found.</p>
                       <p className="text-xs text-muted-foreground mt-1">
@@ -275,6 +270,25 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
                           <a href={`tel:${agent.mobile}`} className="hover:underline">
                             {agent.mobile}
                           </a>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="space-y-1">
+                          {agent.age ? (
+                            <div className="text-xs flex items-center gap-1 text-foreground">
+                              <Calendar className="h-3 w-3 text-muted-foreground" />
+                              <span>{agent.age} years</span>
+                            </div>
+                          ) : null}
+                          {agent.education_qualification ? (
+                            <div className="text-xs flex items-center gap-1 text-muted-foreground font-medium">
+                              <GraduationCap className="h-3 w-3 text-primary" />
+                              <span>{agent.education_qualification}</span>
+                            </div>
+                          ) : null}
+                          {!agent.age && !agent.education_qualification && (
+                            <span className="text-xs text-muted-foreground italic">—</span>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>
