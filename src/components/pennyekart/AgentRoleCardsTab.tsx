@@ -26,7 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Edit, Trash2, CheckCircle2, Shield, Users, Trophy, Award, Loader2, RefreshCw } from "lucide-react";
+import { Plus, Edit, Trash2, CheckCircle2, Shield, Users, Trophy, Award, Loader2, RefreshCw, Gift } from "lucide-react";
 import { toast } from "sonner";
 
 export interface RoleCard {
@@ -218,20 +218,20 @@ export function AgentRoleCardsTab() {
 
   return (
     <div className="space-y-4">
-      {/* Header Actions */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-card p-4 rounded-lg border">
+      {/* Header Controls */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-card border rounded-lg p-4">
         <div>
           <h2 className="text-lg font-semibold flex items-center gap-2">
-            <Award className="h-5 w-5 text-primary" />
-            Role Registration Cards
+            <Shield className="h-5 w-5 text-primary" />
+            Agent Recruitment Role Cards
           </h2>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            Cards displayed on /register-agent to help prospective agents understand roles and apply directly.
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Manage the dynamic opportunity cards displayed on the public /register-agent page.
           </p>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-2 self-end sm:self-auto">
           <Button variant="outline" size="sm" onClick={fetchCards} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 mr-1.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
           <Button size="sm" onClick={handleOpenAdd}>
@@ -288,6 +288,22 @@ export function AgentRoleCardsTab() {
                       ))}
                       {card.responsibilities.length > 2 && (
                         <li className="text-[11px] italic">+{card.responsibilities.length - 2} more</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+
+                {card.benefits?.length > 0 && (
+                  <div>
+                    <span className="font-semibold text-xs flex items-center gap-1 mb-1 text-emerald-700 dark:text-emerald-400">
+                      <Gift className="h-3 w-3" /> Benefits & Earnings:
+                    </span>
+                    <ul className="list-disc pl-4 space-y-0.5 text-xs text-muted-foreground">
+                      {card.benefits.slice(0, 2).map((item, idx) => (
+                        <li key={idx} className="line-clamp-1">{item}</li>
+                      ))}
+                      {card.benefits.length > 2 && (
+                        <li className="text-[11px] italic">+{card.benefits.length - 2} more</li>
                       )}
                     </ul>
                   </div>
@@ -410,6 +426,20 @@ export function AgentRoleCardsTab() {
                 value={form.requirementsText}
                 onChange={(e) => setForm((prev) => ({ ...prev, requirementsText: e.target.value }))}
                 placeholder="Resident of ward&#10;Smartphone usage"
+              />
+            </div>
+
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <Gift className="h-3.5 w-3.5 text-emerald-600" />
+                Benefits & Earnings (One per line)
+              </Label>
+              <Textarea
+                className="mt-1"
+                rows={3}
+                value={form.benefitsText}
+                onChange={(e) => setForm((prev) => ({ ...prev, benefitsText: e.target.value }))}
+                placeholder="₹500 - ₹2,000 monthly incentive&#10;Festival gift hampers&#10;Promotional career progression"
               />
             </div>
 
