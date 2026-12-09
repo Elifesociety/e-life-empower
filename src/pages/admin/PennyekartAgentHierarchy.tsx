@@ -1,13 +1,12 @@
 import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/hooks/useAuth";
-import { Navigate } from "react-router-dom";
+import { Navigate, Link } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { AgentRegistrationsTab } from "@/components/pennyekart/AgentRegistrationsTab";
-import { UserCheck } from "lucide-react";
-
+import { AgentRoleCardsTab } from "@/components/pennyekart/AgentRoleCardsTab";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -16,12 +15,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -35,31 +28,32 @@ import {
   Users, 
   Plus, 
   Search, 
-  Filter,
-  Building2,
-  Loader2,
-  ArrowLeft,
-  Download,
-  FileSpreadsheet,
-  FileText,
+  Filter, 
+  Building2, 
+  Loader2, 
+  ArrowLeft, 
+  Download, 
+  FileText, 
   ClipboardList,
+  Trophy,
+  UserCheck,
+  CreditCard,
+  MessageSquareWarning, 
+  ShieldCheck,
+  Trash2 as BinIcon,
 } from "lucide-react";
-import { Link } from "react-router-dom";
-import { Trophy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   usePennyekartAgents, 
-  useAgentMutations,
-  AgentFilters,
-  AgentRole,
-  ROLE_LABELS,
-  ROLE_HIERARCHY,
-  ALL_ROLES,
-  PennyekartAgent,
-  getChildRole
+  useAgentMutations, 
+  AgentFilters, 
+  AgentRole, 
+  ROLE_LABELS, 
+  ALL_ROLES, 
+  PennyekartAgent, 
+  getChildRole 
 } from "@/hooks/usePennyekartAgents";
 import { AgentHierarchyTree } from "@/components/pennyekart/AgentHierarchyTree";
-import { AgentProfileCard } from "@/components/pennyekart/AgentProfileCard";
 import { BulkAgentFormDialog } from "@/components/pennyekart/BulkAgentFormDialog";
 import { AgentDetailsPanel } from "@/components/pennyekart/AgentDetailsPanel";
 import { ExportFilterDialog } from "@/components/pennyekart/ExportFilterDialog";
@@ -68,10 +62,8 @@ import { exportAgentsToXlsx, exportAgentsToPdf, shareAgentsViaWhatsApp } from "@
 import { AgentRanksTab } from "@/components/pennyekart/AgentRanksTab";
 import { AgentWorkLogReport } from "@/components/pennyekart/AgentWorkLogReport";
 import { AgentComplaintsTab } from "@/components/pennyekart/AgentComplaintsTab";
-import { MessageSquareWarning, ShieldCheck } from "lucide-react";
 import { BackupRestoreDialog } from "@/components/pennyekart/BackupRestoreDialog";
 import { DeletedAgentsDialog } from "@/components/pennyekart/DeletedAgentsDialog";
-import { Trash2 as BinIcon } from "lucide-react";
 
 interface Panchayath {
   id: string;
@@ -82,7 +74,7 @@ interface Panchayath {
 const PENNYEKART_DIVISION_ID = "e108eb84-b8a2-452d-b0d4-350d0c90303b";
 
 export default function PennyekartAgentHierarchy() {
-  const { isAdmin, isSuperAdmin, adminData, isLoading: authLoading } = useAuth();
+  const { isSuperAdmin, adminData, isLoading: authLoading } = useAuth();
   const [filters, setFilters] = useState<AgentFilters>({});
   const [panchayaths, setPanchayaths] = useState<Panchayath[]>([]);
   const [wards, setWards] = useState<string[]>([]);
@@ -127,7 +119,7 @@ export default function PennyekartAgentHierarchy() {
         .select("ward")
         .eq("panchayath_id", filters.panchayath_id);
 
-      const uniqueWards = [...new Set((data || []).map(a => a.ward))].sort();
+      const uniqueWards = [...new Set((data || []).map((a) => a.ward))].sort();
       setWards(uniqueWards);
     };
     fetchWards();
@@ -144,10 +136,11 @@ export default function PennyekartAgentHierarchy() {
     );
   }
 
-  const isPennyekartAdmin = adminData?.division_id === PENNYEKART_DIVISION_ID
-    || adminData?.access_all_divisions
-    || adminData?.additional_division_ids?.includes(PENNYEKART_DIVISION_ID);
-  
+  const isPennyekartAdmin =
+    adminData?.division_id === PENNYEKART_DIVISION_ID ||
+    adminData?.access_all_divisions ||
+    adminData?.additional_division_ids?.includes(PENNYEKART_DIVISION_ID);
+
   if (!isSuperAdmin && !isPennyekartAdmin) {
     return <Navigate to="/unauthorized" replace />;
   }
@@ -188,9 +181,9 @@ export default function PennyekartAgentHierarchy() {
   };
 
   const handleFilterChange = (key: keyof AgentFilters, value: string | undefined) => {
-    setFilters(prev => ({
+    setFilters((prev) => ({
       ...prev,
-      [key]: value === "all" ? undefined : value
+      [key]: value === "all" ? undefined : value,
     }));
   };
 
@@ -246,11 +239,11 @@ export default function PennyekartAgentHierarchy() {
   // Calculate stats
   const totalAgents = agents.length;
   const byRole = ALL_ROLES.reduce((acc, role) => {
-    acc[role] = agents.filter(a => a.role === role).length;
+    acc[role] = agents.filter((a) => a.role === role).length;
     return acc;
   }, {} as Record<AgentRole, number>);
   const totalCustomers = agents
-    .filter(a => a.role === "pro")
+    .filter((a) => a.role === "pro")
     .reduce((sum, a) => sum + a.customer_count, 0);
 
   return (
@@ -312,14 +305,14 @@ export default function PennyekartAgentHierarchy() {
           </div>
         </div>
 
-        {/* Stats - Scrollable on mobile */}
+        {/* Stats */}
         <div className="overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 mb-4 sm:mb-6">
           <div className="flex sm:grid sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 min-w-max sm:min-w-0">
             <Card className="p-2 sm:p-3 min-w-[80px] sm:min-w-0">
               <div className="text-lg sm:text-2xl font-bold">{totalAgents}</div>
               <div className="text-[10px] sm:text-xs text-muted-foreground whitespace-nowrap">Total</div>
             </Card>
-            {ALL_ROLES.map(role => (
+            {ALL_ROLES.map((role) => (
               <Card key={role} className="p-2 sm:p-3 min-w-[80px] sm:min-w-0">
                 <div className="text-lg sm:text-2xl font-bold">{byRole[role]}</div>
                 <div className="text-[10px] sm:text-xs text-muted-foreground whitespace-nowrap">{ROLE_LABELS[role]}s</div>
@@ -332,7 +325,7 @@ export default function PennyekartAgentHierarchy() {
           </div>
         </div>
 
-        {/* Filters - Collapsible on mobile */}
+        {/* Filters */}
         <Card className="mb-4 sm:mb-6">
           <CardHeader className="pb-2 sm:pb-3 px-3 sm:px-6 py-2 sm:py-4">
             <CardTitle className="text-sm sm:text-base flex items-center gap-2">
@@ -351,9 +344,9 @@ export default function PennyekartAgentHierarchy() {
                   onChange={(e) => handleFilterChange("search", e.target.value || undefined)}
                 />
               </div>
-              
+
               <SearchableSelect
-                options={[{ value: "all", label: "All Panchayaths" }, ...panchayaths.map(p => ({ value: p.id, label: p.name }))]}
+                options={[{ value: "all", label: "All Panchayaths" }, ...panchayaths.map((p) => ({ value: p.id, label: p.name }))]}
                 value={filters.panchayath_id || "all"}
                 onValueChange={(v) => handleFilterChange("panchayath_id", v)}
                 placeholder="Panchayath"
@@ -371,7 +364,7 @@ export default function PennyekartAgentHierarchy() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Wards</SelectItem>
-                  {wards.map(w => (
+                  {wards.map((w) => (
                     <SelectItem key={w} value={w}>{w}</SelectItem>
                   ))}
                 </SelectContent>
@@ -387,14 +380,14 @@ export default function PennyekartAgentHierarchy() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Roles</SelectItem>
-                  {ALL_ROLES.map(role => (
+                  {ALL_ROLES.map((role) => (
                     <SelectItem key={role} value={role}>{ROLE_LABELS[role]}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
 
-            {Object.values(filters).some(v => v) && (
+            {Object.values(filters).some((v) => v) && (
               <div className="flex items-center gap-2 mt-2 sm:mt-3">
                 <span className="text-xs sm:text-sm text-muted-foreground">Active filters:</span>
                 <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={clearFilters}>
@@ -405,39 +398,44 @@ export default function PennyekartAgentHierarchy() {
           </CardContent>
         </Card>
 
-        {/* Tabs: Hierarchy & Ranks */}
+        {/* Tabs: Hierarchy, Registrations, Role Cards, Ranks, Work Logs, Complaints */}
         <Tabs defaultValue="hierarchy" className="space-y-4">
           <TabsList className="h-auto flex-wrap gap-y-1 w-full sm:h-10 sm:flex-nowrap">
             <TabsTrigger value="hierarchy" className="gap-1.5 flex-1 sm:flex-initial">
               <Users className="h-4 w-4" />
               Hierarchy
             </TabsTrigger>
+
             <TabsTrigger value="registrations" className="gap-1.5 flex-1 sm:flex-initial">
-  <UserCheck className="h-4 w-4" />
-  Registrations
-</TabsTrigger>
+              <UserCheck className="h-4 w-4" />
+              Registrations
+            </TabsTrigger>
+
+            <TabsTrigger value="rolecards" className="gap-1.5 flex-1 sm:flex-initial">
+              <CreditCard className="h-4 w-4" />
+              Role Cards
+            </TabsTrigger>
 
             <TabsTrigger value="ranks" className="gap-1.5 flex-1 sm:flex-initial">
               <Trophy className="h-4 w-4" />
               <span className="hidden sm:inline">Agent Ranks</span>
               <span className="sm:hidden">Ranks</span>
             </TabsTrigger>
+
             <TabsTrigger value="worklogs" className="gap-1.5 flex-1 sm:flex-initial">
               <FileText className="h-4 w-4" />
               Work Logs
             </TabsTrigger>
+
             <TabsTrigger value="complaints" className="gap-1.5 flex-1 sm:flex-initial">
               <MessageSquareWarning className="h-4 w-4" />
               Complaints
             </TabsTrigger>
           </TabsList>
 
-
+          {/* Tab 1: Hierarchy Tree */}
           <TabsContent value="hierarchy" className="space-y-4 sm:space-y-6">
-
-            {/* Main Content */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-              {/* Hierarchy Tree */}
               <Card className="lg:col-span-2 overflow-hidden">
                 <CardHeader className="px-3 sm:px-6 py-3 sm:py-4">
                   <CardTitle className="text-base sm:text-lg flex items-center gap-2">
@@ -494,32 +492,45 @@ export default function PennyekartAgentHierarchy() {
             </div>
           </TabsContent>
 
-          <TabsContent value="ranks">
-            {isLoading ? (
-              <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              </div>
-            ) : (
-              <AgentRanksTab agents={agents} allAgents={agents} panchayaths={panchayaths} onSelectAgent={setSelectedAgent} />
-            )}
-          </TabsContent>
-
-          <TabsContent value="worklogs">
-            <AgentWorkLogReport panchayaths={panchayaths} />
-          </TabsContent>
-
-                    <TabsContent value="complaints">
-            <AgentComplaintsTab />
-          </TabsContent>
-
+          {/* Tab 2: Registrations */}
           <TabsContent value="registrations" className="space-y-4">
             <AgentRegistrationsTab
               onAgentApproved={refetch}
               onEditAgent={(agent) => handleEditAgent(agent)}
             />
           </TabsContent>
-        </Tabs>
 
+          {/* Tab 3: Role Cards */}
+          <TabsContent value="rolecards" className="space-y-4">
+            <AgentRoleCardsTab />
+          </TabsContent>
+
+          {/* Tab 4: Agent Ranks */}
+          <TabsContent value="ranks">
+            {isLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              </div>
+            ) : (
+              <AgentRanksTab
+                agents={agents}
+                allAgents={agents}
+                panchayaths={panchayaths}
+                onSelectAgent={setSelectedAgent}
+              />
+            )}
+          </TabsContent>
+
+          {/* Tab 5: Work Logs */}
+          <TabsContent value="worklogs">
+            <AgentWorkLogReport panchayaths={panchayaths} />
+          </TabsContent>
+
+          {/* Tab 6: Complaints */}
+          <TabsContent value="complaints">
+            <AgentComplaintsTab />
+          </TabsContent>
+        </Tabs>
 
         {/* Form Dialog */}
         <BulkAgentFormDialog
@@ -531,8 +542,15 @@ export default function PennyekartAgentHierarchy() {
           onSuccess={refetch}
         />
 
-        <DeletedAgentsDialog open={binOpen} onOpenChange={setBinOpen} isSuperAdmin={isSuperAdmin} onRestored={refetch} />
+        {/* Deleted Agents Dialog */}
+        <DeletedAgentsDialog
+          open={binOpen}
+          onOpenChange={setBinOpen}
+          isSuperAdmin={isSuperAdmin}
+          onRestored={refetch}
+        />
 
+        {/* Unassigned Panchayaths Dialog */}
         <Dialog open={unassignedOpen} onOpenChange={setUnassignedOpen}>
           <DialogContent className="w-[95vw] max-w-2xl max-h-[85vh] overflow-y-auto">
             <DialogHeader>
@@ -571,11 +589,15 @@ export default function PennyekartAgentHierarchy() {
           </DialogContent>
         </Dialog>
 
+        {/* Backup & Restore Dialog */}
         <BackupRestoreDialog
           open={backupOpen}
           onOpenChange={setBackupOpen}
           isSuperAdmin={isSuperAdmin}
-          madeBy={(adminData as { full_name?: string } | null)?.full_name || (isSuperAdmin ? "Super Admin" : "Admin")}
+          madeBy={
+            (adminData as { full_name?: string } | null)?.full_name ||
+            (isSuperAdmin ? "Super Admin" : "Admin")
+          }
           onRestored={refetch}
         />
 
