@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
-import { Loader2 } from "lucide-react";
+import { Loader2, GraduationCap, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,10 +38,33 @@ const ROLE_LABELS: Record<string, string> = {
   pro: "PRO",
 };
 
+const QUALIFICATION_OPTIONS = [
+  "SSLC / 10th",
+  "Plus Two / Higher Secondary",
+  "Diploma / ITI",
+  "Bachelor's Degree (Graduate)",
+  "Master's Degree (Post Graduate)",
+  "B.Ed / Teacher Training",
+  "Professional Course",
+  "Other",
+] as const;
+
 const schema = z
   .object({
     name: z.string().trim().min(2, "Name is too short").max(100),
     mobile: z.string().trim().regex(/^\d{10}$/, "Enter 10-digit mobile"),
+    age: z
+      .string()
+      .trim()
+      .min(1, "Age is required")
+      .refine((v) => {
+        const n = parseInt(v, 10);
+        return !isNaN(n) && n >= 18 && n <= 85;
+      }, "Age must be between 18 and 85"),
+    education_qualification: z
+      .string()
+      .trim()
+      .min(1, "Please select education qualification"),
     panchayath_id: z.string().uuid("Select panchayath"),
     ward: z.string().trim().min(1, "Ward required").max(20),
     role: z.enum(["pro", "group_leader", "coordinator", "team_leader"]),
@@ -82,9 +105,12 @@ export function PublicAgentRegisterDialog({
   const [submitting, setSubmitting] = useState(false);
   const [parents, setParents] = useState<ParentAgent[]>([]);
   const [loadingParents, setLoadingParents] = useState(false);
+  const [otherQualification, setOtherQualification] = useState("");
   const [form, setForm] = useState({
     name: "",
     mobile: defaultMobile,
+    age: "",
+    education_qualification: "",
     panchayath_id: "",
     ward: "",
     role: defaultRole,
@@ -98,6 +124,7 @@ export function PublicAgentRegisterDialog({
         mobile: defaultMobile,
         role: defaultRole || f.role,
       }));
+      setOtherQualification("");
       supabase
         .from("panchayaths")
         .select("id, name")
@@ -163,6 +190,11 @@ export function PublicAgentRegisterDialog({
       return;
     }
 
+    const finalQualification =
+      parsed.data.education_qualification === "Other" && otherQualification.trim()
+        ? otherQualification.trim()
+        : parsed.data.education_qualification;
+
     setSubmitting(true);
     try {
       const { data: dup } = await supabase
@@ -182,12 +214,14 @@ export function PublicAgentRegisterDialog({
       const { error } = await supabase.from("pennyekart_agents").insert({
         name: parsed.data.name,
         mobile: parsed.data.mobile,
+        age: parseInt(parsed.data.age, 10),
+        education_qualification: finalQualification,
         panchayath_id: parsed.data.panchayath_id,
         ward: parsed.data.ward,
         role: parsed.data.role,
         parent_agent_id: parsed.data.parent_agent_id || null,
         is_active: false,
-      });
+      } as any);
 
       if (error) throw error;
 
@@ -240,6 +274,60 @@ export function PublicAgentRegisterDialog({
               placeholder="10-digit mobile"
             />
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="reg-age" className="flex items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                Age
+              </Label>
+              <Input
+                id="reg-age"
+                type="number"
+                min={18}
+                max={85}
+                value={form.age}
+                onChange={(e) => setForm({ ...form, age: e.target.value })}
+                placeholder="e.g. 28"
+              />
+            </div>
+
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <GraduationCap className="h-3.5 w-3.5 text-muted-foreground" />
+                Education Qualification
+              </Label>
+              <Select
+                value={form.education_qualification}
+                onValueChange={(v) =>
+                  setForm({ ...form, education_qualification: v })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select qualification" />
+                </SelectTrigger>
+                <SelectContent>
+                  {QUALIFICATION_OPTIONS.map((q) => (
+                    <SelectItem key={q} value={q}>
+                      {q}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {form.education_qualification === "Other" && (
+            <div>
+              <Label htmlFor="reg-other-qualification">Specify Qualification</Label>
+              <Input
+                id="reg-other-qualification"
+                value={otherQualification}
+                onChange={(e) => setOtherQualification(e.target.value)}
+                placeholder="Enter your qualification"
+              />
+            </div>
+          )}
 
           <div>
             <Label>Preferred Role</Label>
