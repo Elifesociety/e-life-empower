@@ -252,18 +252,7 @@ export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = 
           </DialogDescription>
         </DialogHeader>
         
-            <div className="space-y-2">
-              <Label htmlFor="reg-role">Role</Label>
-              <Select
-                value={form.role}
-                onValueChange={(v) =>
-                  setForm((f) => ({
-                    ...f,
-                    role: v as (typeof ROLE_OPTIONS)[number]["value"],
-                  }))
-                }
-                disabled={lockedRole}
-              >
+            
 
         <div className="space-y-3">
           <div>
