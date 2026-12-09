@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { PennyekartAgent, ROLE_LABELS, AgentRole } from "@/hooks/usePennyekartAgents";
+import { PennyekartAgent, ROLE_LABELS, AgentRole, useAgentMutations } from "@/hooks/usePennyekartAgents";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +43,7 @@ interface Props {
 }
 
 export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
+  const { updateAgent, deleteAgent } = useAgentMutations();
   const [agents, setAgents] = useState<ApplicantAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -59,7 +60,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
         .select(`
           *,
           panchayath:panchayaths(name),
-          parent_agent:pennyekart_agents!pennyekart_agents_parent_agent_id_fkey(name, role)
+          parent_agent:pennyekart_agents!parent_agent_id(name, role)
         `)
         .eq("is_active", false)
         .order("created_at", { ascending: false });
@@ -89,12 +90,8 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
   const handleApprove = async (agent: ApplicantAgent) => {
     setActionLoadingId(agent.id);
     try {
-      const { error } = await supabase
-        .from("pennyekart_agents")
-        .update({ is_active: true })
-        .eq("id", agent.id);
-
-      if (error) throw error;
+      const { error } = await updateAgent(agent.id, { is_active: true });
+      if (error) throw new Error(error);
 
       toast.success(`${agent.name} has been approved and activated!`);
       setAgents((prev) => prev.filter((a) => a.id !== agent.id));
@@ -111,12 +108,8 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
     if (!rejectingAgent) return;
     setActionLoadingId(rejectingAgent.id);
     try {
-      const { error } = await supabase
-        .from("pennyekart_agents")
-        .delete()
-        .eq("id", rejectingAgent.id);
-
-      if (error) throw error;
+      const { error } = await deleteAgent(rejectingAgent.id);
+      if (error) throw new Error(error);
 
       toast.success(`Application for ${rejectingAgent.name} rejected and removed.`);
       setAgents((prev) => prev.filter((a) => a.id !== rejectingAgent.id));
