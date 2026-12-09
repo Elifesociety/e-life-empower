@@ -412,6 +412,11 @@ export default function PennyekartAgentHierarchy() {
               <Users className="h-4 w-4" />
               Hierarchy
             </TabsTrigger>
+            <TabsTrigger value="registrations" className="gap-1.5 flex-1 sm:flex-initial">
+  <UserCheck className="h-4 w-4" />
+  Registrations
+</TabsTrigger>
+
             <TabsTrigger value="ranks" className="gap-1.5 flex-1 sm:flex-initial">
               <Trophy className="h-4 w-4" />
               <span className="hidden sm:inline">Agent Ranks</span>
