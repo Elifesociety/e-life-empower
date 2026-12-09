@@ -9,6 +9,8 @@ import entrelifeLogo from "@/assets/divisions/entrelife.png";
 import embryoLogo from "@/assets/divisions/embryo.png";
 import avalLogo from "@/assets/divisions/aval.jpg";
 import pennyekartLogo from "@/assets/divisions/pennyekart.png";
+import { ArrowUpRight, Sparkles, Users, Heart, Sprout, Target, Eye, MapPin, Calendar, LogIn, UserPlus } from "lucide-react";
+
 
 const divisions = [
   { id: "farmelife", name: "Farmelife", nameMl: "ഫാർമെലൈഫ്", logo: farmelifeLogo },
@@ -43,6 +45,20 @@ export function BentoHome({ afterHero }: { afterHero?: React.ReactNode } = {}) {
                 and income-generation, rooted at the panchayath level.
               </p>
             </div>
+                        <div className="relative flex flex-wrap gap-3 mt-6">
+              <Button asChild size="lg" variant="secondary" className="gap-2 rounded-full">
+                <Link to="/programs">View Programs <ArrowUpRight className="h-4 w-4" /></Link>
+              </Button>
+              <Button asChild size="lg" className="gap-2 rounded-full bg-white/20 hover:bg-white/30 text-white backdrop-blur border border-white/30 shadow-sm">
+                <Link to="/register-agent">
+                  <UserPlus className="h-4 w-4" /> Agent Registration
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="gap-2 rounded-full border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
+                <Link to="/about">About Us</Link>
+              </Button>
+            </div>
+
             <div className="relative flex flex-wrap gap-3 mt-6">
               <Button asChild size="lg" variant="secondary" className="gap-2 rounded-full">
                 <Link to="/programs">View Programs <ArrowUpRight className="h-4 w-4" /></Link>
