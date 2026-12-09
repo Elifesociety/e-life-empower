@@ -234,6 +234,21 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
               </TableHeader>
               <TableBody>
                 {loading ? (
+      <TableCell>
+  <div className="font-medium text-sm">{agent.name}</div>
+  <div className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
+    {agent.age && <span>Age: {agent.age}</span>}
+    {agent.age && agent.education_qualification && <span>•</span>}
+    {agent.education_qualification && <span>{agent.education_qualification}</span>}
+  </div>
+  <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+    <Phone className="h-3 w-3" />
+    <a href={`tel:${agent.mobile}`} className="hover:underline">
+      {agent.mobile}
+    </a>
+  </div>
+</TableCell>
+
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8">
                       <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary mb-2" />
