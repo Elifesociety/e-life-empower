@@ -71,7 +71,7 @@ Yes, you can!
 To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
 
 Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
-
+//
 1/10/26 employnent
 1/10/26 elife
 6/10/26 elife
@@ -82,4 +82,5 @@ Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/c
 30-11-26 elife
           nent
           anasmon
-          elife
+          elife2
+          //
