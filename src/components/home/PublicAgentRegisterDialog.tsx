@@ -264,6 +264,27 @@ export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = 
               placeholder="Your full name"
             />
           </div>
+          <div>
+            <Label>Preferred Role</Label>
+            <Select
+              value={form.role}
+              onValueChange={(v) =>
+                setForm({ ...form, role: v as typeof form.role, parent_agent_id: "" })
+              }
+              disabled={lockedRole}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ROLE_OPTIONS.map((r) => (
+                  <SelectItem key={r.value} value={r.value}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
           <div>
             <Label htmlFor="reg-mobile">Mobile</Label>
