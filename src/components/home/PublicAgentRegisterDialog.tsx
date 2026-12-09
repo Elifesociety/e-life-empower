@@ -54,6 +54,13 @@ const schema = z
       path: ["parent_agent_id"],
     }
   );
+interface Props {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  defaultMobile?: string;
+  defaultRole?: (typeof ROLE_OPTIONS)[number]["value"];
+  lockedRole?: boolean;
+}
 
 interface Props {
   open: boolean;
@@ -68,6 +75,42 @@ interface ParentAgent {
   ward: string;
   responsible_wards: string[] | null;
 }
+export function PublicAgentRegisterDialog({
+  open,
+  onOpenChange,
+  defaultMobile = "",
+  defaultRole = "pro",
+  lockedRole = false,
+}: Props) {
+  const [panchayaths, setPanchayaths] = useState<{ id: string; name: string }[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [parents, setParents] = useState<ParentAgent[]>([]);
+  const [loadingParents, setLoadingParents] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    mobile: defaultMobile,
+    panchayath_id: "",
+    ward: "",
+    role: defaultRole,
+    parent_agent_id: "" as string,
+  });
+
+  useEffect(() => {
+    if (open) {
+      setForm((f) => ({
+        ...f,
+        mobile: defaultMobile,
+        role: defaultRole || f.role,
+      }));
+      supabase
+        .from("panchayaths")
+        .select("id, name")
+        .eq("is_active", true)
+        .order("name")
+        .then(({ data }) => setPanchayaths(data || []));
+    }
+  }, [open, defaultMobile, defaultRole]);
+
 
 export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = "" }: Props) {
   const [panchayaths, setPanchayaths] = useState<{ id: string; name: string }[]>([]);
@@ -208,6 +251,19 @@ export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = 
             No record was found. Register here — your application will be reviewed by an admin.
           </DialogDescription>
         </DialogHeader>
+        
+            <div className="space-y-2">
+              <Label htmlFor="reg-role">Role</Label>
+              <Select
+                value={form.role}
+                onValueChange={(v) =>
+                  setForm((f) => ({
+                    ...f,
+                    role: v as (typeof ROLE_OPTIONS)[number]["value"],
+                  }))
+                }
+                disabled={lockedRole}
+              >
 
         <div className="space-y-3">
           <div>
