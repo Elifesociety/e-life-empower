@@ -76,7 +76,13 @@ const schema = z
       "group_leader",
       "pro",
     ]),
-    parent_agent_id: z.string().uuid().nullable().optional(),
+    parent_agent_id: z
+      .string()
+      .trim()
+      .optional()
+      .nullable()
+      .transform((v) => (v === "" ? null : v))
+      .pipe(z.string().uuid().nullable().optional()),
   })
   .refine(
     (d) => isTopLevelRole(d.role as any) || !!d.parent_agent_id,
