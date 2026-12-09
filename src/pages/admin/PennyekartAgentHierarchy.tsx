@@ -512,6 +512,12 @@ export default function PennyekartAgentHierarchy() {
             <AgentComplaintsTab />
           </TabsContent>
         </Tabs>
+        <TabsContent value="registrations" className="space-y-4">
+  <AgentRegistrationsTab
+    onAgentApproved={refetch}
+    onEditAgent={(agent) => handleEditAgent(agent)}
+  />
+</TabsContent>
 
         {/* Form Dialog */}
         <BulkAgentFormDialog
