@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
-import { Loader2, GraduationCap, Calendar } from "lucide-react";
+import { Loader2, GraduationCap, Calendar, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,16 +22,18 @@ import {
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
-import { getParentRole } from "@/hooks/usePennyekartAgents";
+import { getParentRole, isTopLevelRole } from "@/hooks/usePennyekartAgents";
 
 const ROLE_OPTIONS = [
-  { value: "pro", label: "PRO" },
-  { value: "group_leader", label: "Group Leader" },
-  { value: "coordinator", label: "Coordinator" },
+  { value: "super_admin_partner", label: "Super Admin / Business Partner" },
   { value: "team_leader", label: "Team Leader" },
+  { value: "coordinator", label: "Coordinator" },
+  { value: "group_leader", label: "Group Leader" },
+  { value: "pro", label: "PRO" },
 ] as const;
 
 const ROLE_LABELS: Record<string, string> = {
+  super_admin_partner: "Super Admin / Business Partner",
   team_leader: "Team Leader",
   coordinator: "Coordinator",
   group_leader: "Group Leader",
@@ -67,11 +69,17 @@ const schema = z
       .min(1, "Please select education qualification"),
     panchayath_id: z.string().uuid("Select panchayath"),
     ward: z.string().trim().min(1, "Ward required").max(20),
-    role: z.enum(["pro", "group_leader", "coordinator", "team_leader"]),
+    role: z.enum([
+      "super_admin_partner",
+      "team_leader",
+      "coordinator",
+      "group_leader",
+      "pro",
+    ]),
     parent_agent_id: z.string().uuid().nullable().optional(),
   })
   .refine(
-    (d) => d.role === "team_leader" || !!d.parent_agent_id,
+    (d) => isTopLevelRole(d.role as any) || !!d.parent_agent_id,
     {
       message: "Please select a parent (Reports To)",
       path: ["parent_agent_id"],
@@ -330,25 +338,40 @@ export function PublicAgentRegisterDialog({
           )}
 
           <div>
-            <Label>Preferred Role</Label>
-            <Select
-              value={form.role}
-              onValueChange={(v) =>
-                setForm({ ...form, role: v as typeof form.role, parent_agent_id: "" })
-              }
-              disabled={lockedRole}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ROLE_OPTIONS.map((r) => (
-                  <SelectItem key={r.value} value={r.value}>
-                    {r.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center justify-between mb-1.5">
+              <Label>Preferred Role</Label>
+              {lockedRole && (
+                <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
+                  <Lock className="h-3 w-3" /> Selected from card
+                </span>
+              )}
+            </div>
+            {lockedRole ? (
+              <div className="h-10 px-3 py-2 rounded-md border border-input bg-muted/40 text-sm font-medium flex items-center justify-between">
+                <span>{ROLE_LABELS[form.role] || form.role}</span>
+                <span className="text-xs bg-primary/10 text-primary font-semibold px-2 py-0.5 rounded">
+                  Locked
+                </span>
+              </div>
+            ) : (
+              <Select
+                value={form.role}
+                onValueChange={(v) =>
+                  setForm({ ...form, role: v as typeof form.role, parent_agent_id: "" })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROLE_OPTIONS.map((r) => (
+                    <SelectItem key={r.value} value={r.value}>
+                      {r.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           <div>
