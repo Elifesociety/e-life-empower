@@ -47,7 +47,7 @@ export function BentoHome({ afterHero }: { afterHero?: React.ReactNode } = {}) {
             </div>
                         <div className="relative flex flex-wrap gap-3 mt-6">
               <Button asChild size="lg" variant="secondary" className="gap-2 rounded-full">
-                <Link to="/programs">View Programs <ArrowUpRight className="h-4 w-4" /></Link>
+               
               </Button>
               <Button asChild size="lg" className="gap-2 rounded-full bg-white/20 hover:bg-white/30 text-white backdrop-blur border border-white/30 shadow-sm">
                 <Link to="/register-agent">
