@@ -54,18 +54,13 @@ const schema = z
       path: ["parent_agent_id"],
     }
   );
+
 interface Props {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   defaultMobile?: string;
   defaultRole?: (typeof ROLE_OPTIONS)[number]["value"];
   lockedRole?: boolean;
-}
-
-interface Props {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  defaultMobile?: string;
 }
 
 interface ParentAgent {
@@ -75,6 +70,7 @@ interface ParentAgent {
   ward: string;
   responsible_wards: string[] | null;
 }
+
 export function PublicAgentRegisterDialog({
   open,
   onOpenChange,
@@ -111,33 +107,6 @@ export function PublicAgentRegisterDialog({
     }
   }, [open, defaultMobile, defaultRole]);
 
-
-export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = "" }: Props) {
-  const [panchayaths, setPanchayaths] = useState<{ id: string; name: string }[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [parents, setParents] = useState<ParentAgent[]>([]);
-  const [loadingParents, setLoadingParents] = useState(false);
-  const [form, setForm] = useState({
-    name: "",
-    mobile: defaultMobile,
-    panchayath_id: "",
-    ward: "",
-    role: "pro" as (typeof ROLE_OPTIONS)[number]["value"],
-    parent_agent_id: "" as string,
-  });
-
-  useEffect(() => {
-    if (open) {
-      setForm((f) => ({ ...f, mobile: defaultMobile }));
-      supabase
-        .from("panchayaths")
-        .select("id, name")
-        .eq("is_active", true)
-        .order("name")
-        .then(({ data }) => setPanchayaths(data || []));
-    }
-  }, [open, defaultMobile]);
-
   // Auto-fetch potential parent agents based on role + panchayath + ward
   useEffect(() => {
     const parentRole = getParentRole(form.role);
@@ -157,9 +126,6 @@ export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = 
       .order("name")
       .then(({ data }) => {
         const all = (data as ParentAgent[]) || [];
-        // Filter by ward when applicable:
-        // - parent group_leader / team_leader: match exact ward
-        // - parent coordinator: ward must be in responsible_wards
         let filtered = all;
         if (form.ward) {
           if (parentRole === "coordinator") {
@@ -171,7 +137,6 @@ export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = 
           }
         }
         setParents(filtered);
-        // Auto-select if only one match
         setForm((f) => ({
           ...f,
           parent_agent_id: filtered.length === 1 ? filtered[0].id : "",
@@ -248,11 +213,9 @@ export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = 
         <DialogHeader>
           <DialogTitle>Become an Agent</DialogTitle>
           <DialogDescription>
-            No record was found. Register here — your application will be reviewed by an admin.
+            Register here — your application will be reviewed and approved by an admin.
           </DialogDescription>
         </DialogHeader>
-        
-            
 
         <div className="space-y-3">
           <div>
@@ -263,27 +226,6 @@ export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = 
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="Your full name"
             />
-          </div>
-          <div>
-            <Label>Preferred Role</Label>
-            <Select
-              value={form.role}
-              onValueChange={(v) =>
-                setForm({ ...form, role: v as typeof form.role, parent_agent_id: "" })
-              }
-              disabled={lockedRole}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ROLE_OPTIONS.map((r) => (
-                  <SelectItem key={r.value} value={r.value}>
-                    {r.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
 
           <div>
@@ -306,6 +248,7 @@ export function PublicAgentRegisterDialog({ open, onOpenChange, defaultMobile = 
               onValueChange={(v) =>
                 setForm({ ...form, role: v as typeof form.role, parent_agent_id: "" })
               }
+              disabled={lockedRole}
             >
               <SelectTrigger>
                 <SelectValue />
