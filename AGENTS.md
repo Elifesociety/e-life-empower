@@ -3,3 +3,4 @@
 - Keep conditional follow-up answer configuration, validation, and display helpers shared across program forms and registration views, so answer behavior stays consistent.
 - Keep question reordering logic in `src/lib/formQuestionOrder.ts` so arrow controls and drag-and-drop share tested saved-order behavior.
 - Keep ward-service writes behind an authenticated admin Edge Function; only active service contacts are publicly readable.
+- Keep agent-registration campaigns and applications in dedicated tables and route public submissions and admin management through the `agent-registrations` Edge Function, so applicant data stays private and agent creation is validated server-side.

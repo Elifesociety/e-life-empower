@@ -432,6 +432,184 @@ export type Database = {
           },
         ]
       }
+      agent_registration_campaigns: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          panchayath_id: string | null
+          target_role: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          panchayath_id?: string | null
+          target_role: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          panchayath_id?: string | null
+          target_role?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_registration_campaigns_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: false
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_registration_campaigns_target_role_fkey"
+            columns: ["target_role"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agent_roles"
+            referencedColumns: ["key"]
+          },
+        ]
+      }
+      agent_registration_questions: {
+        Row: {
+          campaign_id: string
+          created_at: string
+          id: string
+          is_required: boolean
+          options: Json | null
+          question_text: string
+          question_type: string
+          sort_order: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          created_at?: string
+          id?: string
+          is_required?: boolean
+          options?: Json | null
+          question_text: string
+          question_type?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          campaign_id?: string
+          created_at?: string
+          id?: string
+          is_required?: boolean
+          options?: Json | null
+          question_text?: string
+          question_type?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_registration_questions_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "agent_registration_campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_registration_submissions: {
+        Row: {
+          admin_note: string | null
+          answers: NonNullable<Json>
+          applicant_mobile: string
+          applicant_name: string
+          approved_agent_id: string | null
+          campaign_id: string
+          created_at: string
+          id: string
+          panchayath_id: string
+          parent_agent_id: string | null
+          reviewed_by: string | null
+          status: string
+          updated_at: string
+          ward: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_note?: string | null
+          answers?: NonNullable<Json>
+          applicant_mobile: string
+          applicant_name: string
+          approved_agent_id?: string | null
+          campaign_id: string
+          created_at?: string
+          id?: string
+          panchayath_id: string
+          parent_agent_id?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          ward: string
+        }
+        Update: {
+          admin_note?: string | null
+          answers?: NonNullable<Json>
+          applicant_mobile?: string
+          applicant_name?: string
+          approved_agent_id?: string | null
+          campaign_id?: string
+          created_at?: string
+          id?: string
+          panchayath_id?: string
+          parent_agent_id?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          ward?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_registration_submissions_approved_agent_id_fkey"
+            columns: ["approved_agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_registration_submissions_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "agent_registration_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_registration_submissions_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: false
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_registration_submissions_parent_agent_id_fkey"
+            columns: ["parent_agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agent_wallet_transactions: {
         Row: {
           agent_id: string
