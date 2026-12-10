@@ -1852,9 +1852,11 @@ export type Database = {
       }
       pennyekart_agents: {
         Row: {
+          age: number | null
           created_at: string | null
           created_by: string | null
           customer_count: number | null
+          education_qualification: string | null
           id: string
           is_active: boolean | null
           mobile: string
@@ -1869,9 +1871,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          age?: number | null
           created_at?: string | null
           created_by?: string | null
           customer_count?: number | null
+          education_qualification?: string | null
           id?: string
           is_active?: boolean | null
           mobile: string
@@ -1885,9 +1889,11 @@ export type Database = {
           ward: string
         }
         Update: {
+          age?: number | null
           created_at?: string | null
           created_by?: string | null
           customer_count?: number | null
+          education_qualification?: string | null
           id?: string
           is_active?: boolean | null
           mobile?: string
@@ -2137,6 +2143,73 @@ export type Database = {
           wallet_points?: number
         }
         Relationships: []
+      }
+      pennyekart_role_cards: {
+        Row: {
+          badge_text: string | null
+          benefits: string[]
+          created_at: string
+          description: string
+          id: string
+          is_active: boolean
+          panchayath_id: string | null
+          requirements: string[]
+          responsibilities: string[]
+          role: string
+          sort_order: number
+          subtitle: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          badge_text?: string | null
+          benefits?: string[]
+          created_at?: string
+          description: string
+          id?: string
+          is_active?: boolean
+          panchayath_id?: string | null
+          requirements?: string[]
+          responsibilities?: string[]
+          role: string
+          sort_order?: number
+          subtitle?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          badge_text?: string | null
+          benefits?: string[]
+          created_at?: string
+          description?: string
+          id?: string
+          is_active?: boolean
+          panchayath_id?: string | null
+          requirements?: string[]
+          responsibilities?: string[]
+          role?: string
+          sort_order?: number
+          subtitle?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pennyekart_role_cards_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: false
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pennyekart_role_cards_role_fkey"
+            columns: ["role"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agent_roles"
+            referencedColumns: ["key"]
+          },
+        ]
       }
       profiles: {
         Row: {
