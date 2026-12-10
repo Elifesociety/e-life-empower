@@ -22,7 +22,6 @@ import {
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
-import { getParentRole, isTopLevelRole } from "@/hooks/usePennyekartAgents";
 
 const ROLE_OPTIONS = [
   { value: "super_admin_partner", label: "Super Admin / Business Partner" },
@@ -51,46 +50,34 @@ const QUALIFICATION_OPTIONS = [
   "Other",
 ] as const;
 
-const schema = z
-  .object({
-    name: z.string().trim().min(2, "Name is too short").max(100),
-    mobile: z.string().trim().regex(/^\d{10}$/, "Enter 10-digit mobile"),
-    age: z
-      .string()
-      .trim()
-      .min(1, "Age is required")
-      .refine((v) => {
-        const n = parseInt(v, 10);
-        return !isNaN(n) && n >= 18 && n <= 85;
-      }, "Age must be between 18 and 85"),
-    education_qualification: z
-      .string()
-      .trim()
-      .min(1, "Please select education qualification"),
-    panchayath_id: z.string().uuid("Select panchayath"),
-    ward: z.string().trim().min(1, "Ward required").max(20),
-    role: z.enum([
-      "super_admin_partner",
-      "team_leader",
-      "coordinator",
-      "group_leader",
-      "pro",
-    ]),
-    parent_agent_id: z
-      .string()
-      .trim()
-      .optional()
-      .nullable()
-      .transform((v) => (v === "" ? null : v))
-      .pipe(z.string().uuid().nullable().optional()),
-  })
-  .refine(
-    (d) => isTopLevelRole(d.role as any) || !!d.parent_agent_id,
-    {
-      message: "Please select a parent (Reports To)",
-      path: ["parent_agent_id"],
-    }
-  );
+const schema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
+  mobile: z
+    .string()
+    .trim()
+    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
+  age: z
+    .string()
+    .trim()
+    .min(1, "Age is required")
+    .refine((v) => {
+      const n = parseInt(v, 10);
+      return !isNaN(n) && n >= 18 && n <= 85;
+    }, "Age must be between 18 and 85"),
+  education_qualification: z
+    .string()
+    .trim()
+    .min(1, "Please select education qualification"),
+  panchayath_id: z.string().uuid("Select panchayath"),
+  ward: z.string().trim().min(1, "Ward required").max(20),
+  role: z.enum([
+    "super_admin_partner",
+    "team_leader",
+    "coordinator",
+    "group_leader",
+    "pro",
+  ]),
+});
 
 interface Props {
   open: boolean;
@@ -98,14 +85,6 @@ interface Props {
   defaultMobile?: string;
   defaultRole?: (typeof ROLE_OPTIONS)[number]["value"];
   lockedRole?: boolean;
-}
-
-interface ParentAgent {
-  id: string;
-  name: string;
-  role: string;
-  ward: string;
-  responsible_wards: string[] | null;
 }
 
 export function PublicAgentRegisterDialog({
@@ -117,8 +96,6 @@ export function PublicAgentRegisterDialog({
 }: Props) {
   const [panchayaths, setPanchayaths] = useState<{ id: string; name: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [parents, setParents] = useState<ParentAgent[]>([]);
-  const [loadingParents, setLoadingParents] = useState(false);
   const [otherQualification, setOtherQualification] = useState("");
   const [form, setForm] = useState({
     name: "",
@@ -128,7 +105,6 @@ export function PublicAgentRegisterDialog({
     panchayath_id: "",
     ward: "",
     role: defaultRole,
-    parent_agent_id: "" as string,
   });
 
   useEffect(() => {
@@ -148,50 +124,10 @@ export function PublicAgentRegisterDialog({
     }
   }, [open, defaultMobile, defaultRole]);
 
-  // Auto-fetch potential parent agents based on role + panchayath + ward
-  useEffect(() => {
-    const parentRole = getParentRole(form.role);
-    if (!parentRole || !form.panchayath_id) {
-      setParents([]);
-      setForm((f) => ({ ...f, parent_agent_id: "" }));
-      return;
-    }
-
-    setLoadingParents(true);
-    supabase
-      .from("pennyekart_agents")
-      .select("id, name, role, ward, responsible_wards")
-      .eq("panchayath_id", form.panchayath_id)
-      .eq("role", parentRole)
-      .eq("is_active", true)
-      .order("name")
-      .then(({ data }) => {
-        const all = (data as ParentAgent[]) || [];
-        let filtered = all;
-        if (form.ward) {
-          if (parentRole === "coordinator") {
-            filtered = all.filter((a) =>
-              (a.responsible_wards || []).includes(form.ward)
-            );
-          } else {
-            filtered = all.filter((a) => a.ward === form.ward);
-          }
-        }
-        setParents(filtered);
-        setForm((f) => ({
-          ...f,
-          parent_agent_id: filtered.length === 1 ? filtered[0].id : "",
-        }));
-        setLoadingParents(false);
-      });
-  }, [form.role, form.panchayath_id, form.ward]);
-
   const panchayathOptions = useMemo(
     () => panchayaths.map((p) => ({ value: p.id, label: p.name })),
     [panchayaths]
   );
-
-  const parentRole = getParentRole(form.role);
 
   const handleSubmit = async () => {
     const parsed = schema.safeParse(form);
@@ -245,7 +181,7 @@ export function PublicAgentRegisterDialog({
         return;
       }
 
-      // 3. Insert into the dedicated agent_registration_applications table
+      // 3. Insert into the dedicated agent_registration_applications table without parent hierarchy binding
       const { error } = await supabase.from("agent_registration_applications").insert({
         applicant_name: parsed.data.name,
         applicant_mobile: parsed.data.mobile,
@@ -254,21 +190,33 @@ export function PublicAgentRegisterDialog({
         panchayath_id: parsed.data.panchayath_id,
         ward: parsed.data.ward,
         role: parsed.data.role,
-        parent_agent_id: parsed.data.parent_agent_id || null,
+        parent_agent_id: null,
         status: "pending",
       });
 
       if (error) throw error;
 
       toast({
-        title: "Registration submitted",
-        description: "Your application is saved and pending admin review.",
+        title: "Application Submitted!",
+        description:
+          "Your agent registration has been received. Our team will verify and activate your profile.",
       });
+
+      setForm({
+        name: "",
+        mobile: "",
+        age: "",
+        education_qualification: "",
+        panchayath_id: "",
+        ward: "",
+        role: defaultRole,
+      });
+      setOtherQualification("");
       onOpenChange(false);
     } catch (err: any) {
       toast({
-        title: "Failed to register",
-        description: err?.message || "Please try again.",
+        title: "Submission failed",
+        description: err.message || "Could not submit your application",
         variant: "destructive",
       });
     } finally {
@@ -278,51 +226,92 @@ export function PublicAgentRegisterDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Become an Agent</DialogTitle>
           <DialogDescription>
-            Register here — your application will be reviewed and approved by an admin.
+            Submit your details to apply as a Pennyekart agent.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <div className="space-y-3.5 py-2">
+          {/* Role selector */}
           <div>
-            <Label htmlFor="reg-name">Full Name</Label>
+            <div className="flex items-center justify-between mb-1">
+              <Label>Role</Label>
+              {lockedRole && (
+                <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                  <Lock className="h-3 w-3" /> Selected from card
+                </span>
+              )}
+            </div>
+            {lockedRole ? (
+              <div className="p-2 rounded-md bg-muted/60 border text-sm font-medium flex items-center justify-between">
+                <span>{ROLE_LABELS[form.role] || form.role}</span>
+              </div>
+            ) : (
+              <Select
+                value={form.role}
+                onValueChange={(v: any) => setForm({ ...form, role: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROLE_OPTIONS.map((r) => (
+                    <SelectItem key={r.value} value={r.value}>
+                      {r.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+
+          {/* Full Name */}
+          <div>
+            <Label>Full Name *</Label>
             <Input
-              id="reg-name"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Your full name"
+              placeholder="Enter your name"
             />
           </div>
 
+          {/* Mobile Number */}
           <div>
-            <Label htmlFor="reg-mobile">Mobile</Label>
+            <Label>Mobile Number (WhatsApp) *</Label>
             <Input
-              id="reg-mobile"
-              type="tel"
               value={form.mobile}
               onChange={(e) =>
-                setForm({ ...form, mobile: e.target.value.replace(/\D/g, "").slice(0, 10) })
+                setForm({
+                  ...form,
+                  mobile: e.target.value.replace(/\D/g, "").slice(0, 10),
+                })
               }
-              placeholder="10-digit mobile"
+              placeholder="10-digit mobile number"
+              maxLength={10}
             />
           </div>
 
+          {/* Age & Education Qualification */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label htmlFor="reg-age" className="flex items-center gap-1.5">
+              <Label className="flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-                Age
+                Age *
               </Label>
               <Input
-                id="reg-age"
                 type="number"
                 min={18}
                 max={85}
                 value={form.age}
-                onChange={(e) => setForm({ ...form, age: e.target.value })}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    age: e.target.value.replace(/\D/g, "").slice(0, 2),
+                  })
+                }
                 placeholder="e.g. 28"
               />
             </div>
@@ -330,7 +319,7 @@ export function PublicAgentRegisterDialog({
             <div>
               <Label className="flex items-center gap-1.5">
                 <GraduationCap className="h-3.5 w-3.5 text-muted-foreground" />
-                Education Qualification
+                Qualification *
               </Label>
               <Select
                 value={form.education_qualification}
@@ -339,7 +328,7 @@ export function PublicAgentRegisterDialog({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select qualification" />
+                  <SelectValue placeholder="Select" />
                 </SelectTrigger>
                 <SelectContent>
                   {QUALIFICATION_OPTIONS.map((q) => (
@@ -354,113 +343,36 @@ export function PublicAgentRegisterDialog({
 
           {form.education_qualification === "Other" && (
             <div>
-              <Label htmlFor="reg-other-qualification">Specify Qualification</Label>
+              <Label>Specify Qualification *</Label>
               <Input
-                id="reg-other-qualification"
                 value={otherQualification}
                 onChange={(e) => setOtherQualification(e.target.value)}
                 placeholder="Enter your qualification"
+                maxLength={60}
               />
             </div>
           )}
 
+          {/* Panchayath */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <Label>Preferred Role</Label>
-              {lockedRole && (
-                <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-                  <Lock className="h-3 w-3" /> Selected from card
-                </span>
-              )}
-            </div>
-            {lockedRole ? (
-              <div className="h-10 px-3 py-2 rounded-md border border-input bg-muted/40 text-sm font-medium flex items-center justify-between">
-                <span>{ROLE_LABELS[form.role] || form.role}</span>
-                <span className="text-xs bg-primary/10 text-primary font-semibold px-2 py-0.5 rounded">
-                  Locked
-                </span>
-              </div>
-            ) : (
-              <Select
-                value={form.role}
-                onValueChange={(v) =>
-                  setForm({ ...form, role: v as typeof form.role, parent_agent_id: "" })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ROLE_OPTIONS.map((r) => (
-                    <SelectItem key={r.value} value={r.value}>
-                      {r.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-
-          <div>
-            <Label>Panchayath</Label>
+            <Label>Panchayath *</Label>
             <SearchableSelect
               options={panchayathOptions}
               value={form.panchayath_id}
-              onValueChange={(v) =>
-                setForm({ ...form, panchayath_id: v, parent_agent_id: "" })
-              }
-              placeholder="Select panchayath"
+              onChange={(v) => setForm({ ...form, panchayath_id: v })}
+              placeholder="Search & select panchayath..."
             />
           </div>
 
+          {/* Ward */}
           <div>
-            <Label htmlFor="reg-ward">Ward</Label>
+            <Label>Ward *</Label>
             <Input
-              id="reg-ward"
               value={form.ward}
-              onChange={(e) =>
-                setForm({ ...form, ward: e.target.value, parent_agent_id: "" })
-              }
+              onChange={(e) => setForm({ ...form, ward: e.target.value })}
               placeholder="Ward number / name"
             />
           </div>
-
-          {parentRole && (
-            <div>
-              <Label>Reports To ({ROLE_LABELS[parentRole]})</Label>
-              <Select
-                value={form.parent_agent_id}
-                onValueChange={(v) => setForm({ ...form, parent_agent_id: v })}
-                disabled={!form.panchayath_id || loadingParents}
-              >
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={
-                      !form.panchayath_id
-                        ? "Select panchayath first"
-                        : loadingParents
-                          ? "Loading..."
-                          : parents.length === 0
-                            ? `No ${ROLE_LABELS[parentRole]} found for this ward`
-                            : `Select ${ROLE_LABELS[parentRole]}`
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {parents.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name} — Ward {p.ward}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {form.panchayath_id && form.ward && !loadingParents && parents.length === 0 && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  No active {ROLE_LABELS[parentRole]} is assigned to this panchayath/ward yet.
-                </p>
-              )}
-            </div>
-          )}
         </div>
 
         <DialogFooter>
