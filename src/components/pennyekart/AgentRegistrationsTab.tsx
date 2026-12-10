@@ -1,23 +1,25 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { PennyekartAgent, ROLE_LABELS, AgentRole, useAgentMutations } from "@/hooks/usePennyekartAgents";
+import { ROLE_LABELS } from "@/hooks/usePennyekartAgents";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CheckCircle,
   XCircle,
   Loader2,
   Search,
   Phone,
-  UserCheck,
   Clock,
   RefreshCw,
   GraduationCap,
   Calendar,
+  UserCheck,
+  Inbox,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -31,42 +33,49 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-interface ApplicantAgent extends PennyekartAgent {
-  age?: number | null;
-  education_qualification?: string | null;
+export interface RegistrationApplication {
+  id: string;
+  applicant_name: string;
+  applicant_mobile: string;
+  applicant_age: number;
+  education_qualification: string;
+  panchayath_id: string;
+  ward: string;
+  role: string;
+  parent_agent_id: string | null;
+  status: "pending" | "approved" | "rejected";
+  admin_note: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  panchayath?: { name: string } | null;
+  parent_agent?: { name: string; role: string } | null;
 }
 
-interface Props {
-  onAgentApproved?: () => void;
-  onEditAgent?: (agent: PennyekartAgent) => void;
-}
-
-export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
-  const { updateAgent, deleteAgent } = useAgentMutations();
-  const [agents, setAgents] = useState<ApplicantAgent[]>([]);
+export function AgentRegistrationsTab() {
+  const [applications, setApplications] = useState<RegistrationApplication[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"pending" | "approved" | "rejected" | "all">("pending");
   const [search, setSearch] = useState("");
   const [panchayathFilter, setPanchayathFilter] = useState("all");
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
-  const [rejectingAgent, setRejectingAgent] = useState<ApplicantAgent | null>(null);
+  const [rejectingApp, setRejectingApp] = useState<RegistrationApplication | null>(null);
   const [panchayaths, setPanchayaths] = useState<{ id: string; name: string }[]>([]);
 
-  // Fetch ONLY incoming applicant submissions (excludes active hierarchy agents)
-  const fetchRegistrations = async () => {
+  // Fetch from the dedicated agent_registration_applications table
+  const fetchApplications = async () => {
     setLoading(true);
     try {
       const { data, error } = await supabase
-        .from("pennyekart_agents")
+        .from("agent_registration_applications")
         .select(`
           *,
           panchayath:panchayaths(name),
           parent_agent:pennyekart_agents!parent_agent_id(name, role)
         `)
-        .eq("is_active", false) // <-- Keeps hierarchy separate: only unapproved applicants
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      setAgents((data as any) || []);
+      setApplications((data as any) || []);
     } catch (err: any) {
       toast.error("Failed to load registrations: " + err.message);
     } finally {
@@ -75,9 +84,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
   };
 
   useEffect(() => {
-    fetchRegistrations();
-
-    // Fetch active Panchayaths for filtering
+    fetchApplications();
     supabase
       .from("panchayaths")
       .select("id, name")
@@ -86,17 +93,24 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
       .then(({ data }) => setPanchayaths(data || []));
   }, []);
 
-  // One-click approval: activates applicant and moves them into the Agent Hierarchy tree
-  const handleApprove = async (agent: ApplicantAgent) => {
-    setActionLoadingId(agent.id);
+  // Approve registration: stays permanently in the Approved tab, does NOT alter hierarchy
+  const handleApprove = async (app: RegistrationApplication) => {
+    setActionLoadingId(app.id);
     try {
-      const { error } = await updateAgent(agent.id, { is_active: true });
-      if (error) throw new Error(error);
+      const { error } = await supabase
+        .from("agent_registration_applications")
+        .update({
+          status: "approved",
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", app.id);
 
-      toast.success(`${agent.name} has been approved and added to the Agent Hierarchy!`);
-      // Remove from pending registrations inbox
-      setAgents((prev) => prev.filter((a) => a.id !== agent.id));
-      if (onAgentApproved) onAgentApproved();
+      if (error) throw error;
+
+      toast.success(`${app.applicant_name} marked as Approved!`);
+      setApplications((prev) =>
+        prev.map((a) => (a.id === app.id ? { ...a, status: "approved", reviewed_at: new Date().toISOString() } : a))
+      );
     } catch (err: any) {
       toast.error("Approval failed: " + err.message);
     } finally {
@@ -104,40 +118,87 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
     }
   };
 
-  // Rejection handler
+  // Reject registration
   const handleConfirmReject = async () => {
-    if (!rejectingAgent) return;
-    setActionLoadingId(rejectingAgent.id);
+    if (!rejectingApp) return;
+    setActionLoadingId(rejectingApp.id);
     try {
-      const { error } = await deleteAgent(rejectingAgent.id);
-      if (error) throw new Error(error);
+      const { error } = await supabase
+        .from("agent_registration_applications")
+        .update({
+          status: "rejected",
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", rejectingApp.id);
 
-      toast.success(`Application for ${rejectingAgent.name} has been rejected and removed.`);
-      setAgents((prev) => prev.filter((a) => a.id !== rejectingAgent.id));
+      if (error) throw error;
+
+      toast.success(`Application for ${rejectingApp.applicant_name} has been rejected.`);
+      setApplications((prev) =>
+        prev.map((a) => (a.id === rejectingApp.id ? { ...a, status: "rejected", reviewed_at: new Date().toISOString() } : a))
+      );
     } catch (err: any) {
       toast.error("Failed to reject application: " + err.message);
     } finally {
       setActionLoadingId(null);
-      setRejectingAgent(null);
+      setRejectingApp(null);
     }
   };
 
-  // Filtered applicants based on search and panchayath
-  const filteredAgents = useMemo(() => {
-    return agents.filter((agent) => {
-      const matchesSearch =
-        !search ||
-        agent.name.toLowerCase().includes(search.toLowerCase()) ||
-        agent.mobile.includes(search) ||
-        (agent.education_qualification &&
-          agent.education_qualification.toLowerCase().includes(search.toLowerCase()));
+  // Re-open/revert to pending
+  const handleRevertToPending = async (app: RegistrationApplication) => {
+    setActionLoadingId(app.id);
+    try {
+      const { error } = await supabase
+        .from("agent_registration_applications")
+        .update({
+          status: "pending",
+          reviewed_at: null,
+        })
+        .eq("id", app.id);
 
-      const matchesPanchayath =
-        panchayathFilter === "all" || agent.panchayath_id === panchayathFilter;
+      if (error) throw error;
 
-      return matchesSearch && matchesPanchayath;
+      toast.success(`Application for ${app.applicant_name} returned to Pending.`);
+      setApplications((prev) =>
+        prev.map((a) => (a.id === app.id ? { ...a, status: "pending", reviewed_at: null } : a))
+      );
+    } catch (err: any) {
+      toast.error("Failed to revert: " + err.message);
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const counts = useMemo(() => {
+    return {
+      pending: applications.filter((a) => a.status === "pending").length,
+      approved: applications.filter((a) => a.status === "approved").length,
+      rejected: applications.filter((a) => a.status === "rejected").length,
+      all: applications.length,
+    };
+  }, [applications]);
+
+  const filteredApps = useMemo(() => {
+    return applications.filter((app) => {
+      if (activeTab !== "all" && app.status !== activeTab) return false;
+
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchesName = app.applicant_name.toLowerCase().includes(q);
+        const matchesMobile = app.applicant_mobile.includes(q);
+        const matchesWard = app.ward.toLowerCase().includes(q);
+        const matchesRole = (ROLE_LABELS[app.role] || app.role).toLowerCase().includes(q);
+        if (!matchesName && !matchesMobile && !matchesWard && !matchesRole) return false;
+      }
+
+      if (panchayathFilter !== "all" && app.panchayath_id !== panchayathFilter) {
+        return false;
+      }
+
+      return true;
     });
-  }, [agents, search, panchayathFilter]);
+  }, [applications, activeTab, search, panchayathFilter]);
 
   const panchayathOptions = useMemo(
     () => [
@@ -148,233 +209,293 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
   );
 
   return (
-    <div className="space-y-4">
-      {/* Pending Banner Stats */}
-      <Card className="p-4 border-amber-200 bg-amber-50/50 dark:bg-amber-950/20">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Clock className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+    <div className="space-y-6">
+      {/* Stat Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card
+          className={`cursor-pointer transition border-l-4 border-l-amber-500 ${
+            activeTab === "pending" ? "ring-2 ring-amber-500/30" : ""
+          }`}
+          onClick={() => setActiveTab("pending")}
+        >
+          <CardContent className="pt-5 flex items-center justify-between">
             <div>
-              <div className="text-2xl font-bold">{agents.length}</div>
-              <div className="text-xs text-muted-foreground">Pending New Registrations</div>
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Pending Review</p>
+              <h3 className="text-2xl font-bold mt-1 text-amber-600 dark:text-amber-400">{counts.pending}</h3>
             </div>
-          </div>
-          <Badge variant="outline" className="border-amber-300 text-amber-700 bg-amber-100/60 dark:bg-amber-900/40">
-            Awaiting Review
-          </Badge>
-        </div>
-      </Card>
+            <Clock className="w-8 h-8 text-amber-500/40" />
+          </CardContent>
+        </Card>
 
-      {/* Main Registrations Card */}
+        <Card
+          className={`cursor-pointer transition border-l-4 border-l-emerald-500 ${
+            activeTab === "approved" ? "ring-2 ring-emerald-500/30" : ""
+          }`}
+          onClick={() => setActiveTab("approved")}
+        >
+          <CardContent className="pt-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Approved Registrations</p>
+              <h3 className="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">{counts.approved}</h3>
+            </div>
+            <UserCheck className="w-8 h-8 text-emerald-500/40" />
+          </CardContent>
+        </Card>
+
+        <Card
+          className={`cursor-pointer transition border-l-4 border-l-slate-400 ${
+            activeTab === "all" ? "ring-2 ring-slate-400/30" : ""
+          }`}
+          onClick={() => setActiveTab("all")}
+        >
+          <CardContent className="pt-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Submissions</p>
+              <h3 className="text-2xl font-bold mt-1">{counts.all}</h3>
+            </div>
+            <Inbox className="w-8 h-8 text-muted-foreground/40" />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Main Table Card */}
       <Card>
-        <CardHeader className="pb-3 px-4 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <CardTitle className="text-base flex items-center gap-2">
-              <UserCheck className="h-4 w-4 text-primary" />
-              New Agent Registrations
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Review public applications submitted via Become an Agent. Approving an applicant moves them into the Agent Hierarchy.
-            </CardDescription>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={fetchRegistrations}
-              disabled={loading}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-lg">Agent Registration Applications</CardTitle>
+              <CardDescription>
+                Dedicated applicant records kept completely separate from the active Agent Hierarchy.
+              </CardDescription>
+            </div>
+            <Button variant="outline" size="sm" onClick={fetchApplications} disabled={loading}>
+              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
               Refresh
             </Button>
           </div>
+
+          {/* Status Tabs */}
+          <div className="pt-3">
+            <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)}>
+              <TabsList className="grid grid-cols-4 w-full sm:w-auto">
+                <TabsTrigger value="pending" className="text-xs">
+                  Pending ({counts.pending})
+                </TabsTrigger>
+                <TabsTrigger value="approved" className="text-xs">
+                  Approved ({counts.approved})
+                </TabsTrigger>
+                <TabsTrigger value="rejected" className="text-xs">
+                  Rejected ({counts.rejected})
+                </TabsTrigger>
+                <TabsTrigger value="all" className="text-xs">
+                  All ({counts.all})
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         </CardHeader>
 
-        <CardContent className="px-4 pb-4 space-y-3">
-          {/* Search and Panchayath Filter */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <CardContent className="space-y-4">
+          {/* Filters */}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name, mobile, or qualification..."
-                className="pl-9 h-9"
+                placeholder="Search by name, phone, ward, role..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                className="pl-9 text-sm"
               />
             </div>
-            <SearchableSelect
-              options={panchayathOptions}
-              value={panchayathFilter}
-              onValueChange={setPanchayathFilter}
-              placeholder="Filter by Panchayath"
-              searchPlaceholder="Search Panchayath..."
-              triggerClassName="h-9"
-            />
+            <div className="w-full sm:w-64">
+              <SearchableSelect
+                value={panchayathFilter}
+                onChange={setPanchayathFilter}
+                options={panchayathOptions}
+                placeholder="Filter by Panchayath"
+              />
+            </div>
           </div>
 
-          {/* Registrations Table */}
-          <div className="border rounded-md overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Applicant</TableHead>
-                  <TableHead>Age & Qualification</TableHead>
-                  <TableHead>Applied Role</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead>Reports To</TableHead>
-                  <TableHead>Submitted On</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
+          {/* Table */}
+          {loading ? (
+            <div className="py-16 flex flex-col items-center justify-center text-muted-foreground gap-2">
+              <Loader2 className="w-6 h-6 animate-spin text-primary" />
+              <p className="text-sm">Loading applications...</p>
+            </div>
+          ) : filteredApps.length === 0 ? (
+            <div className="py-16 text-center text-muted-foreground space-y-2">
+              <Inbox className="w-10 h-10 mx-auto text-muted-foreground/40" />
+              <p className="font-medium">No registrations found</p>
+              <p className="text-xs">
+                {activeTab === "pending"
+                  ? "There are no pending registrations waiting for review."
+                  : activeTab === "approved"
+                  ? "No approved registrations recorded yet."
+                  : "Try adjusting your search or filters."}
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-md border overflow-x-auto">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8">
-                      <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary mb-2" />
-                      <p className="text-xs text-muted-foreground">Loading applications...</p>
-                    </TableCell>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Applicant</TableHead>
+                    <TableHead>Profile / Qualification</TableHead>
+                    <TableHead>Applied Role</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead>Reports To</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
-                ) : filteredAgents.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                      <CheckCircle className="h-8 w-8 text-muted-foreground mx-auto mb-2 opacity-50" />
-                      <p className="text-sm font-medium">No pending registrations.</p>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        All incoming applications have been reviewed or none match your search.
-                      </p>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredAgents.map((agent) => (
-                    <TableRow key={agent.id}>
+                </TableHeader>
+                <TableBody>
+                  {filteredApps.map((app) => (
+                    <TableRow key={app.id}>
                       <TableCell>
-                        <div className="font-medium text-sm">{agent.name}</div>
-                        <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                          <Phone className="h-3 w-3" />
-                          <a href={`tel:${agent.mobile}`} className="hover:underline">
-                            {agent.mobile}
-                          </a>
-                        </div>
-                      </TableCell>
-
-                      <TableCell>
-                        <div className="space-y-1">
-                          {agent.age ? (
-                            <div className="text-xs flex items-center gap-1 text-foreground">
-                              <Calendar className="h-3 w-3 text-muted-foreground" />
-                              <span>{agent.age} years</span>
-                            </div>
-                          ) : null}
-                          {agent.education_qualification ? (
-                            <div className="text-xs flex items-center gap-1 text-muted-foreground font-medium">
-                              <GraduationCap className="h-3 w-3 text-primary" />
-                              <span>{agent.education_qualification}</span>
-                            </div>
-                          ) : null}
-                          {!agent.age && !agent.education_qualification && (
-                            <span className="text-xs text-muted-foreground italic">—</span>
-                          )}
-                        </div>
-                      </TableCell>
-
-                      <TableCell>
-                        <Badge variant="outline" className="font-semibold text-xs">
-                          {ROLE_LABELS[agent.role as AgentRole] || agent.role}
-                        </Badge>
-                      </TableCell>
-
-                      <TableCell>
-                        <div className="text-sm">{agent.panchayath?.name || "—"}</div>
-                        <div className="text-xs text-muted-foreground">Ward {agent.ward || "—"}</div>
-                      </TableCell>
-
-                      <TableCell>
-                        {(agent as any).parent_agent ? (
-                          <div className="text-xs">
-                            <span className="font-medium">{(agent as any).parent_agent.name}</span>
-                            <span className="text-muted-foreground block">
-                              ({ROLE_LABELS[(agent as any).parent_agent.role as AgentRole] || (agent as any).parent_agent.role})
-                            </span>
-                          </div>
+                        {app.status === "pending" ? (
+                          <Badge variant="outline" className="border-amber-500/50 text-amber-600 bg-amber-50 dark:bg-amber-950/30">
+                            Pending
+                          </Badge>
+                        ) : app.status === "approved" ? (
+                          <Badge variant="outline" className="border-emerald-500/50 text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30">
+                            Approved
+                          </Badge>
                         ) : (
-                          <span className="text-xs text-amber-600 dark:text-amber-400 italic">
-                            Top Level / Unassigned
-                          </span>
+                          <Badge variant="outline" className="border-red-500/50 text-red-600 bg-red-50 dark:bg-red-950/30">
+                            Rejected
+                          </Badge>
                         )}
                       </TableCell>
-
-                      <TableCell className="text-xs text-muted-foreground">
-                        {agent.created_at ? new Date(agent.created_at).toLocaleDateString() : "—"}
+                      <TableCell>
+                        <div className="font-medium text-sm">{app.applicant_name}</div>
+                        <a
+                          href={`tel:${app.applicant_mobile}`}
+                          className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 mt-0.5"
+                        >
+                          <Phone className="w-3 h-3" />
+                          {app.applicant_mobile}
+                        </a>
                       </TableCell>
-
+                      <TableCell>
+                        <div className="text-xs flex items-center gap-1 text-foreground">
+                          <GraduationCap className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                          <span>{app.education_qualification || "Not specified"}</span>
+                        </div>
+                        <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                          <Calendar className="w-3 h-3 shrink-0" />
+                          <span>Age: {app.applicant_age} yrs</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="text-xs">
+                          {ROLE_LABELS[app.role] || app.role}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-xs font-medium">{app.panchayath?.name || "—"}</div>
+                        <div className="text-xs text-muted-foreground">Ward: {app.ward}</div>
+                      </TableCell>
+                      <TableCell>
+                        {app.parent_agent ? (
+                          <div>
+                            <div className="text-xs font-medium">{app.parent_agent.name}</div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {ROLE_LABELS[app.parent_agent.role] || app.parent_agent.role}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground italic">None (Top Level)</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        <div>Applied: {new Date(app.created_at).toLocaleDateString()}</div>
+                        {app.reviewed_at && (
+                          <div className="text-[10px] text-muted-foreground/80">
+                            Reviewed: {new Date(app.reviewed_at).toLocaleDateString()}
+                          </div>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {onEditAgent && (
+                          {app.status === "pending" && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="default"
+                                className="h-8 gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                                onClick={() => handleApprove(app)}
+                                disabled={actionLoadingId === app.id}
+                              >
+                                {actionLoadingId === app.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <CheckCircle className="w-3.5 h-3.5" />
+                                )}
+                                Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 gap-1 text-destructive hover:bg-destructive/10"
+                                onClick={() => setRejectingApp(app)}
+                                disabled={actionLoadingId === app.id}
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                Reject
+                              </Button>
+                            </>
+                          )}
+                          {app.status === "approved" && (
                             <Button
-                              variant="ghost"
                               size="sm"
-                              className="h-8 px-2 text-xs"
-                              onClick={() => onEditAgent(agent)}
+                              variant="outline"
+                              className="h-7 text-xs text-muted-foreground"
+                              onClick={() => handleRevertToPending(app)}
+                              disabled={actionLoadingId === app.id}
                             >
-                              Edit
+                              Move to Pending
                             </Button>
                           )}
-
-                          <Button
-                            size="sm"
-                            className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                            disabled={actionLoadingId === agent.id}
-                            onClick={() => handleApprove(agent)}
-                          >
-                            {actionLoadingId === agent.id ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <>
-                                <CheckCircle className="h-3.5 w-3.5 mr-1" />
-                                Approve
-                              </>
-                            )}
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            className="h-8 px-2 text-xs"
-                            disabled={actionLoadingId === agent.id}
-                            onClick={() => setRejectingAgent(agent)}
-                            title="Reject Application"
-                          >
-                            <XCircle className="h-3.5 w-3.5" />
-                          </Button>
+                          {app.status === "rejected" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs text-muted-foreground"
+                              onClick={() => handleRevertToPending(app)}
+                              disabled={actionLoadingId === app.id}
+                            >
+                              Re-open
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {/* Reject Confirmation Dialog */}
-      <AlertDialog
-        open={!!rejectingAgent}
-        onOpenChange={(open) => !open && setRejectingAgent(null)}
-      >
+      <AlertDialog open={!!rejectingApp} onOpenChange={(o) => !o && setRejectingApp(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Reject Registration Application?</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to reject the application for{" "}
-              <strong>{rejectingAgent?.name}</strong> ({rejectingAgent?.mobile})? This applicant record will be permanently deleted.
+              <strong className="text-foreground">{rejectingApp?.applicant_name}</strong>? It will be moved to the
+              Rejected list and will not be deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={handleConfirmReject}
+              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
             >
               Reject Application
             </AlertDialogAction>
