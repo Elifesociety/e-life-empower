@@ -432,6 +432,93 @@ export type Database = {
           },
         ]
       }
+      agent_registration_applications: {
+        Row: {
+          admin_note: string | null
+          applicant_age: number
+          applicant_mobile: string
+          applicant_name: string
+          approved_agent_id: string | null
+          created_at: string
+          education_qualification: string
+          id: string
+          panchayath_id: string
+          parent_agent_id: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          role: string
+          status: string
+          updated_at: string
+          ward: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_note?: string | null
+          applicant_age: number
+          applicant_mobile: string
+          applicant_name: string
+          approved_agent_id?: string | null
+          created_at?: string
+          education_qualification: string
+          id?: string
+          panchayath_id: string
+          parent_agent_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          role: string
+          status?: string
+          updated_at?: string
+          ward: string
+        }
+        Update: {
+          admin_note?: string | null
+          applicant_age?: number
+          applicant_mobile?: string
+          applicant_name?: string
+          approved_agent_id?: string | null
+          created_at?: string
+          education_qualification?: string
+          id?: string
+          panchayath_id?: string
+          parent_agent_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          role?: string
+          status?: string
+          updated_at?: string
+          ward?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_registration_applications_approved_agent_id_fkey"
+            columns: ["approved_agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_registration_applications_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: false
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_registration_applications_parent_agent_id_fkey"
+            columns: ["parent_agent_id"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_registration_applications_role_fkey"
+            columns: ["role"]
+            isOneToOne: false
+            referencedRelation: "pennyekart_agent_roles"
+            referencedColumns: ["key"]
+          },
+        ]
+      }
       agent_registration_campaigns: {
         Row: {
           created_at: string
