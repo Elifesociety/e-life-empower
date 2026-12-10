@@ -147,7 +147,7 @@ export function PublicAgentRegisterDialog({
 
     setSubmitting(true);
     try {
-      // 1. Check duplicate mobile in agent_registration_applications
+      // 1. Check duplicate mobile in pending or approved applications
       const { data: dupApp } = await supabase
         .from("agent_registration_applications")
         .select("id, status")
@@ -164,24 +164,7 @@ export function PublicAgentRegisterDialog({
         return;
       }
 
-      // 2. Also check if already an active hierarchy agent
-      const { data: dupAgent } = await supabase
-        .from("pennyekart_agents")
-        .select("id")
-        .eq("mobile", parsed.data.mobile)
-        .eq("is_active", true)
-        .limit(1);
-
-      if (dupAgent && dupAgent.length > 0) {
-        toast({
-          title: "Already registered",
-          description: "This mobile number is already an active agent in the hierarchy.",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      // 3. Insert into the dedicated agent_registration_applications table without parent hierarchy binding
+      // 2. Submit application (isolated from hierarchy)
       const { error } = await supabase.from("agent_registration_applications").insert({
         applicant_name: parsed.data.name,
         applicant_mobile: parsed.data.mobile,
@@ -354,17 +337,15 @@ export function PublicAgentRegisterDialog({
           )}
 
           {/* Panchayath */}
-         {/* ✅ Fixed: onValueChange correctly sets the selected panchayath */}
-<div>
-  <Label>Panchayath *</Label>
-  <SearchableSelect
-    options={panchayathOptions}
-    value={form.panchayath_id}
-    onValueChange={(v) => setForm({ ...form, panchayath_id: v })}
-    placeholder="Search & select panchayath..."
-  />
-</div>
-
+          <div>
+            <Label>Panchayath *</Label>
+            <SearchableSelect
+              options={panchayathOptions}
+              value={form.panchayath_id}
+              onValueChange={(v) => setForm({ ...form, panchayath_id: v })}
+              placeholder="Search & select panchayath..."
+            />
+          </div>
 
           {/* Ward */}
           <div>
