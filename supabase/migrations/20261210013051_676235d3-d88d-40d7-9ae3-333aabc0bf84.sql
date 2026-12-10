@@ -1,0 +1,4 @@
+CREATE INDEX agent_registration_applications_panchayath_idx ON public.agent_registration_applications (panchayath_id);
+CREATE INDEX agent_registration_applications_role_idx ON public.agent_registration_applications (role);
+CREATE INDEX agent_registration_applications_parent_agent_idx ON public.agent_registration_applications (parent_agent_id);
+CREATE INDEX agent_registration_applications_approved_agent_idx ON public.agent_registration_applications (approved_agent_id);
