@@ -354,15 +354,17 @@ export function PublicAgentRegisterDialog({
           )}
 
           {/* Panchayath */}
-          <div>
-            <Label>Panchayath *</Label>
-            <SearchableSelect
-              options={panchayathOptions}
-              value={form.panchayath_id}
-              onChange={(v) => setForm({ ...form, panchayath_id: v })}
-              placeholder="Search & select panchayath..."
-            />
-          </div>
+         {/* ✅ Fixed: onValueChange correctly sets the selected panchayath */}
+<div>
+  <Label>Panchayath *</Label>
+  <SearchableSelect
+    options={panchayathOptions}
+    value={form.panchayath_id}
+    onValueChange={(v) => setForm({ ...form, panchayath_id: v })}
+    placeholder="Search & select panchayath..."
+  />
+</div>
+
 
           {/* Ward */}
           <div>
