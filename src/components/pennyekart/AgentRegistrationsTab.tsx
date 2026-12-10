@@ -92,6 +92,12 @@ export function AgentRegistrationsTab() {
       .order("name")
       .then(({ data }) => setPanchayaths(data || []));
   }, []);
+  // roleFilter
+  const [roleFilter, setRoleFilter] = useState("all");
+if (roleFilter !== "all" && app.role !== roleFilter) {
+  return false;
+}
+
 
   // Approve registration: stays permanently in the Approved tab, does NOT alter hierarchy
   const handleApprove = async (app: RegistrationApplication) => {
@@ -261,6 +267,47 @@ export function AgentRegistrationsTab() {
           </CardContent>
         </Card>
       </div>
+
+      <div className="flex flex-col sm:flex-row gap-3">
+  {/* Search input */}
+  <div className="relative flex-1">
+    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+    <Input
+      placeholder="Search by name, phone, ward..."
+      value={search}
+      onChange={(e) => setSearch(e.target.value)}
+      className="pl-9 text-sm"
+    />
+  </div>
+
+  {/* Panchayath Filter */}
+  <div className="w-full sm:w-60">
+    <SearchableSelect
+      value={panchayathFilter}
+      onValueChange={(v) => setPanchayathFilter(v || "all")}
+      options={panchayathOptions}
+      placeholder="Filter by Panchayath"
+      searchPlaceholder="Search panchayath..."
+    />
+  </div>
+
+  {/* Role Filter */}
+  <div className="w-full sm:w-56">
+    <Select value={roleFilter} onValueChange={setRoleFilter}>
+      <SelectTrigger className="h-10">
+        <SelectValue placeholder="All Roles" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">All Roles</SelectItem>
+        {Object.entries(ROLE_LABELS).map(([value, label]) => (
+          <SelectItem key={value} value={value}>
+            {label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  </div>
+</div>
 
       {/* Main Table Card */}
       <Card>
