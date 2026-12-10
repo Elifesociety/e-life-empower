@@ -7,10 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CheckCircle,
-  CheckCircle2,
   XCircle,
   Loader2,
   Search,
@@ -20,8 +18,6 @@ import {
   RefreshCw,
   GraduationCap,
   Calendar,
-  Users,
-  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -49,13 +45,13 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
   const { updateAgent, deleteAgent } = useAgentMutations();
   const [agents, setAgents] = useState<ApplicantAgent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusTab, setStatusTab] = useState<"pending" | "approved" | "all">("pending");
   const [search, setSearch] = useState("");
   const [panchayathFilter, setPanchayathFilter] = useState("all");
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [rejectingAgent, setRejectingAgent] = useState<ApplicantAgent | null>(null);
   const [panchayaths, setPanchayaths] = useState<{ id: string; name: string }[]>([]);
 
+  // Fetch ONLY incoming applicant submissions (excludes active hierarchy agents)
   const fetchRegistrations = async () => {
     setLoading(true);
     try {
@@ -66,6 +62,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
           panchayath:panchayaths(name),
           parent_agent:pennyekart_agents!parent_agent_id(name, role)
         `)
+        .eq("is_active", false) // <-- Keeps hierarchy separate: only unapproved applicants
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -80,7 +77,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
   useEffect(() => {
     fetchRegistrations();
 
-    // Fetch active Panchayaths for filter
+    // Fetch active Panchayaths for filtering
     supabase
       .from("panchayaths")
       .select("id, name")
@@ -89,18 +86,16 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
       .then(({ data }) => setPanchayaths(data || []));
   }, []);
 
-  // One-click approval
+  // One-click approval: activates applicant and moves them into the Agent Hierarchy tree
   const handleApprove = async (agent: ApplicantAgent) => {
     setActionLoadingId(agent.id);
     try {
       const { error } = await updateAgent(agent.id, { is_active: true });
       if (error) throw new Error(error);
 
-      toast.success(`${agent.name} has been approved and activated!`);
-      // Update state in place so they move cleanly to Approved
-      setAgents((prev) =>
-        prev.map((a) => (a.id === agent.id ? { ...a, is_active: true } : a))
-      );
+      toast.success(`${agent.name} has been approved and added to the Agent Hierarchy!`);
+      // Remove from pending registrations inbox
+      setAgents((prev) => prev.filter((a) => a.id !== agent.id));
       if (onAgentApproved) onAgentApproved();
     } catch (err: any) {
       toast.error("Approval failed: " + err.message);
@@ -109,26 +104,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
     }
   };
 
-  // Revert back to pending / deactivate
-  const handleRevertToPending = async (agent: ApplicantAgent) => {
-    setActionLoadingId(agent.id);
-    try {
-      const { error } = await updateAgent(agent.id, { is_active: false });
-      if (error) throw new Error(error);
-
-      toast.success(`${agent.name} moved back to pending review.`);
-      setAgents((prev) =>
-        prev.map((a) => (a.id === agent.id ? { ...a, is_active: false } : a))
-      );
-      if (onAgentApproved) onAgentApproved();
-    } catch (err: any) {
-      toast.error("Failed to update status: " + err.message);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
-  // Reject / delete registration
+  // Rejection handler
   const handleConfirmReject = async () => {
     if (!rejectingAgent) return;
     setActionLoadingId(rejectingAgent.id);
@@ -136,29 +112,19 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
       const { error } = await deleteAgent(rejectingAgent.id);
       if (error) throw new Error(error);
 
-      toast.success(`Application for ${rejectingAgent.name} removed.`);
+      toast.success(`Application for ${rejectingAgent.name} has been rejected and removed.`);
       setAgents((prev) => prev.filter((a) => a.id !== rejectingAgent.id));
     } catch (err: any) {
-      toast.error("Failed to remove: " + err.message);
+      toast.error("Failed to reject application: " + err.message);
     } finally {
       setActionLoadingId(null);
       setRejectingAgent(null);
     }
   };
 
-  // Counts for tabs and stats
-  const pendingCount = useMemo(() => agents.filter((a) => !a.is_active).length, [agents]);
-  const approvedCount = useMemo(() => agents.filter((a) => a.is_active).length, [agents]);
-  const allCount = agents.length;
-
-  // Filtered list based on status tab, search, and panchayath
+  // Filtered applicants based on search and panchayath
   const filteredAgents = useMemo(() => {
     return agents.filter((agent) => {
-      const matchesStatus =
-        statusTab === "all" ||
-        (statusTab === "pending" && !agent.is_active) ||
-        (statusTab === "approved" && agent.is_active);
-
       const matchesSearch =
         !search ||
         agent.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -169,9 +135,9 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
       const matchesPanchayath =
         panchayathFilter === "all" || agent.panchayath_id === panchayathFilter;
 
-      return matchesStatus && matchesSearch && matchesPanchayath;
+      return matchesSearch && matchesPanchayath;
     });
-  }, [agents, search, panchayathFilter, statusTab]);
+  }, [agents, search, panchayathFilter]);
 
   const panchayathOptions = useMemo(
     () => [
@@ -183,56 +149,32 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Top Banner Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Card
-          className="p-4 border-amber-200 bg-amber-50/50 dark:bg-amber-950/20 cursor-pointer hover:shadow-sm transition-shadow"
-          onClick={() => setStatusTab("pending")}
-        >
+      {/* Pending Banner Stats */}
+      <Card className="p-4 border-amber-200 bg-amber-50/50 dark:bg-amber-950/20">
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Clock className="h-8 w-8 text-amber-600 dark:text-amber-400" />
             <div>
-              <div className="text-2xl font-bold">{pendingCount}</div>
-              <div className="text-xs text-muted-foreground">Pending Approvals</div>
+              <div className="text-2xl font-bold">{agents.length}</div>
+              <div className="text-xs text-muted-foreground">Pending New Registrations</div>
             </div>
           </div>
-        </Card>
-        <Card
-          className="p-4 border-emerald-200 bg-emerald-50/40 dark:bg-emerald-950/20 cursor-pointer hover:shadow-sm transition-shadow"
-          onClick={() => setStatusTab("approved")}
-        >
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
-            <div>
-              <div className="text-2xl font-bold">{approvedCount}</div>
-              <div className="text-xs text-muted-foreground">Approved Agents</div>
-            </div>
-          </div>
-        </Card>
-        <Card
-          className="p-4 cursor-pointer hover:shadow-sm transition-shadow"
-          onClick={() => setStatusTab("all")}
-        >
-          <div className="flex items-center gap-3">
-            <Users className="h-8 w-8 text-primary" />
-            <div>
-              <div className="text-2xl font-bold">{allCount}</div>
-              <div className="text-xs text-muted-foreground">Total Registrations</div>
-            </div>
-          </div>
-        </Card>
-      </div>
+          <Badge variant="outline" className="border-amber-300 text-amber-700 bg-amber-100/60 dark:bg-amber-900/40">
+            Awaiting Review
+          </Badge>
+        </div>
+      </Card>
 
-      {/* Main Container */}
+      {/* Main Registrations Card */}
       <Card>
         <CardHeader className="pb-3 px-4 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <CardTitle className="text-base flex items-center gap-2">
               <UserCheck className="h-4 w-4 text-primary" />
-              Agent Registrations
+              New Agent Registrations
             </CardTitle>
             <CardDescription className="text-xs">
-              Review new applicant submissions, inspect approved agents, or filter by Panchayath.
+              Review public applications submitted via Become an Agent. Approving an applicant moves them into the Agent Hierarchy.
             </CardDescription>
           </div>
 
@@ -250,33 +192,6 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
         </CardHeader>
 
         <CardContent className="px-4 pb-4 space-y-3">
-          {/* Status Navigation Tabs */}
-          <Tabs
-            value={statusTab}
-            onValueChange={(val) => setStatusTab(val as "pending" | "approved" | "all")}
-          >
-            <TabsList className="grid w-full grid-cols-3 max-w-md h-9">
-              <TabsTrigger value="pending" className="text-xs flex items-center gap-1.5">
-                <span>Pending</span>
-                <Badge variant="secondary" className="px-1.5 py-0 h-4 text-[10px]">
-                  {pendingCount}
-                </Badge>
-              </TabsTrigger>
-              <TabsTrigger value="approved" className="text-xs flex items-center gap-1.5">
-                <span>Approved</span>
-                <Badge variant="secondary" className="px-1.5 py-0 h-4 text-[10px]">
-                  {approvedCount}
-                </Badge>
-              </TabsTrigger>
-              <TabsTrigger value="all" className="text-xs flex items-center gap-1.5">
-                <span>All</span>
-                <Badge variant="secondary" className="px-1.5 py-0 h-4 text-[10px]">
-                  {allCount}
-                </Badge>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
           {/* Search and Panchayath Filter */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div className="relative">
@@ -304,34 +219,29 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Applicant</TableHead>
-                  <TableHead>Status</TableHead>
                   <TableHead>Age & Qualification</TableHead>
                   <TableHead>Applied Role</TableHead>
                   <TableHead>Location</TableHead>
                   <TableHead>Reports To</TableHead>
-                  <TableHead>Registered</TableHead>
+                  <TableHead>Submitted On</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8">
+                    <TableCell colSpan={7} className="text-center py-8">
                       <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary mb-2" />
                       <p className="text-xs text-muted-foreground">Loading applications...</p>
                     </TableCell>
                   </TableRow>
                 ) : filteredAgents.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                       <CheckCircle className="h-8 w-8 text-muted-foreground mx-auto mb-2 opacity-50" />
-                      <p className="text-sm font-medium">No registrations found.</p>
+                      <p className="text-sm font-medium">No pending registrations.</p>
                       <p className="text-xs text-muted-foreground mt-1">
-                        {statusTab === "pending"
-                          ? "There are currently no pending agent applications awaiting approval."
-                          : statusTab === "approved"
-                          ? "No approved agents match your search or filter."
-                          : "No registration records match the current criteria."}
+                        All incoming applications have been reviewed or none match your search.
                       </p>
                     </TableCell>
                   </TableRow>
@@ -346,25 +256,6 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
                             {agent.mobile}
                           </a>
                         </div>
-                      </TableCell>
-
-                      {/* Status Badge */}
-                      <TableCell>
-                        {agent.is_active ? (
-                          <Badge
-                            variant="outline"
-                            className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-xs font-medium"
-                          >
-                            Approved
-                          </Badge>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 text-xs font-medium"
-                          >
-                            Pending
-                          </Badge>
-                        )}
                       </TableCell>
 
                       <TableCell>
@@ -408,7 +299,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
                           </div>
                         ) : (
                           <span className="text-xs text-amber-600 dark:text-amber-400 italic">
-                            Unassigned
+                            Top Level / Unassigned
                           </span>
                         )}
                       </TableCell>
@@ -430,47 +321,31 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
                             </Button>
                           )}
 
-                          {!agent.is_active ? (
-                            <>
-                              <Button
-                                size="sm"
-                                className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                                disabled={actionLoadingId === agent.id}
-                                onClick={() => handleApprove(agent)}
-                              >
-                                {actionLoadingId === agent.id ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  <>
-                                    <CheckCircle className="h-3.5 w-3.5 mr-1" />
-                                    Approve
-                                  </>
-                                )}
-                              </Button>
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                className="h-8 px-2 text-xs"
-                                disabled={actionLoadingId === agent.id}
-                                onClick={() => setRejectingAgent(agent)}
-                                title="Reject Application"
-                              >
-                                <XCircle className="h-3.5 w-3.5" />
-                              </Button>
-                            </>
-                          ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 px-2 text-xs text-muted-foreground hover:text-amber-600"
-                              disabled={actionLoadingId === agent.id}
-                              onClick={() => handleRevertToPending(agent)}
-                              title="Revert back to pending review"
-                            >
-                              <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                              Revert
-                            </Button>
-                          )}
+                          <Button
+                            size="sm"
+                            className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                            disabled={actionLoadingId === agent.id}
+                            onClick={() => handleApprove(agent)}
+                          >
+                            {actionLoadingId === agent.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <>
+                                <CheckCircle className="h-3.5 w-3.5 mr-1" />
+                                Approve
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className="h-8 px-2 text-xs"
+                            disabled={actionLoadingId === agent.id}
+                            onClick={() => setRejectingAgent(agent)}
+                            title="Reject Application"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -492,7 +367,7 @@ export function AgentRegistrationsTab({ onAgentApproved, onEditAgent }: Props) {
             <AlertDialogTitle>Reject Registration Application?</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to reject the application for{" "}
-              <strong>{rejectingAgent?.name}</strong> ({rejectingAgent?.mobile})? This record will be permanently deleted.
+              <strong>{rejectingAgent?.name}</strong> ({rejectingAgent?.mobile})? This applicant record will be permanently deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
