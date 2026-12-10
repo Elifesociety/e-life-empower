@@ -7,6 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CheckCircle,
@@ -18,8 +25,8 @@ import {
   RefreshCw,
   GraduationCap,
   Calendar,
-  UserCheck,
   Inbox,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -42,21 +49,27 @@ export interface RegistrationApplication {
   panchayath_id: string;
   ward: string;
   role: string;
-  parent_agent_id: string | null;
+  parent_agent_id?: string | null;
   status: "pending" | "approved" | "rejected";
-  admin_note: string | null;
-  reviewed_at: string | null;
+  admin_note?: string | null;
+  reviewed_at?: string | null;
   created_at: string;
   panchayath?: { name: string } | null;
   parent_agent?: { name: string; role: string } | null;
 }
 
-export function AgentRegistrationsTab() {
+interface AgentRegistrationsTabProps {
+  onAgentApproved?: () => void;
+  onEditAgent?: (agent: any) => void;
+}
+
+export function AgentRegistrationsTab({ onAgentApproved }: AgentRegistrationsTabProps = {}) {
   const [applications, setApplications] = useState<RegistrationApplication[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"pending" | "approved" | "rejected" | "all">("pending");
   const [search, setSearch] = useState("");
   const [panchayathFilter, setPanchayathFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState("all");
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [rejectingApp, setRejectingApp] = useState<RegistrationApplication | null>(null);
   const [panchayaths, setPanchayaths] = useState<{ id: string; name: string }[]>([]);
@@ -75,9 +88,9 @@ export function AgentRegistrationsTab() {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      setApplications((data as any) || []);
+      setApplications((data as unknown as RegistrationApplication[]) || []);
     } catch (err: any) {
-      toast.error("Failed to load registrations: " + err.message);
+      toast.error("Failed to load registration applications: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -92,12 +105,6 @@ export function AgentRegistrationsTab() {
       .order("name")
       .then(({ data }) => setPanchayaths(data || []));
   }, []);
-  // roleFilter
-  const [roleFilter, setRoleFilter] = useState("all");
-if (roleFilter !== "all" && app.role !== roleFilter) {
-  return false;
-}
-
 
   // Approve registration: stays permanently in the Approved tab, does NOT alter hierarchy
   const handleApprove = async (app: RegistrationApplication) => {
@@ -117,6 +124,9 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
       setApplications((prev) =>
         prev.map((a) => (a.id === app.id ? { ...a, status: "approved", reviewed_at: new Date().toISOString() } : a))
       );
+      if (onAgentApproved) {
+        onAgentApproved();
+      }
     } catch (err: any) {
       toast.error("Approval failed: " + err.message);
     } finally {
@@ -151,7 +161,7 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
     }
   };
 
-  // Re-open/revert to pending
+  // Move back to pending
   const handleRevertToPending = async (app: RegistrationApplication) => {
     setActionLoadingId(app.id);
     try {
@@ -165,17 +175,18 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
 
       if (error) throw error;
 
-      toast.success(`Application for ${app.applicant_name} returned to Pending.`);
+      toast.success(`${app.applicant_name} moved back to Pending.`);
       setApplications((prev) =>
         prev.map((a) => (a.id === app.id ? { ...a, status: "pending", reviewed_at: null } : a))
       );
     } catch (err: any) {
-      toast.error("Failed to revert: " + err.message);
+      toast.error("Update failed: " + err.message);
     } finally {
       setActionLoadingId(null);
     }
   };
 
+  // Tab counts
   const counts = useMemo(() => {
     return {
       pending: applications.filter((a) => a.status === "pending").length,
@@ -185,6 +196,7 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
     };
   }, [applications]);
 
+  // Combined search, panchayath, and role filters
   const filteredApps = useMemo(() => {
     return applications.filter((app) => {
       if (activeTab !== "all" && app.status !== activeTab) return false;
@@ -199,16 +211,16 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
       }
 
       if (panchayathFilter && panchayathFilter !== "all" && app.panchayath_id !== panchayathFilter) {
-  return false;
-}
+        return false;
+      }
 
-      if (panchayathFilter !== "all" && app.panchayath_id !== panchayathFilter) {
+      if (roleFilter && roleFilter !== "all" && app.role !== roleFilter) {
         return false;
       }
 
       return true;
     });
-  }, [applications, activeTab, search, panchayathFilter]);
+  }, [applications, activeTab, search, panchayathFilter, roleFilter]);
 
   const panchayathOptions = useMemo(
     () => [
@@ -245,16 +257,16 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
         >
           <CardContent className="pt-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Approved Registrations</p>
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Approved Applications</p>
               <h3 className="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">{counts.approved}</h3>
             </div>
-            <UserCheck className="w-8 h-8 text-emerald-500/40" />
+            <CheckCircle className="w-8 h-8 text-emerald-500/40" />
           </CardContent>
         </Card>
 
         <Card
-          className={`cursor-pointer transition border-l-4 border-l-slate-400 ${
-            activeTab === "all" ? "ring-2 ring-slate-400/30" : ""
+          className={`cursor-pointer transition border-l-4 border-l-muted-foreground ${
+            activeTab === "all" ? "ring-2 ring-primary/30" : ""
           }`}
           onClick={() => setActiveTab("all")}
         >
@@ -267,47 +279,6 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
           </CardContent>
         </Card>
       </div>
-
-      <div className="flex flex-col sm:flex-row gap-3">
-  {/* Search input */}
-  <div className="relative flex-1">
-    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-    <Input
-      placeholder="Search by name, phone, ward..."
-      value={search}
-      onChange={(e) => setSearch(e.target.value)}
-      className="pl-9 text-sm"
-    />
-  </div>
-
-  {/* Panchayath Filter */}
-  <div className="w-full sm:w-60">
-    <SearchableSelect
-      value={panchayathFilter}
-      onValueChange={(v) => setPanchayathFilter(v || "all")}
-      options={panchayathOptions}
-      placeholder="Filter by Panchayath"
-      searchPlaceholder="Search panchayath..."
-    />
-  </div>
-
-  {/* Role Filter */}
-  <div className="w-full sm:w-56">
-    <Select value={roleFilter} onValueChange={setRoleFilter}>
-      <SelectTrigger className="h-10">
-        <SelectValue placeholder="All Roles" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">All Roles</SelectItem>
-        {Object.entries(ROLE_LABELS).map(([value, label]) => (
-          <SelectItem key={value} value={value}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  </div>
-</div>
 
       {/* Main Table Card */}
       <Card>
@@ -347,7 +318,7 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
         </CardHeader>
 
         <CardContent className="space-y-4">
-          {/* Filters */}
+          {/* Single Unified Filter Bar */}
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -358,23 +329,34 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
                 className="pl-9 text-sm"
               />
             </div>
-            <div className="w-full sm:w-64">
-  <SearchableSelect
-    value={panchayathFilter}
-    onValueChange={(v) => setPanchayathFilter(v || "all")}
-    options={panchayathOptions}
-    placeholder="Filter by Panchayath"
-    searchPlaceholder="Search panchayath..."
-  />
-</div>
 
-            <div className="w-full sm:w-64">
+            {/* Panchayath Filter */}
+            <div className="w-full sm:w-60">
               <SearchableSelect
                 value={panchayathFilter}
-                onChange={setPanchayathFilter}
+                onValueChange={(v) => setPanchayathFilter(v || "all")}
                 options={panchayathOptions}
                 placeholder="Filter by Panchayath"
+                searchPlaceholder="Search panchayath..."
               />
+            </div>
+
+            {/* Role Filter */}
+            <div className="w-full sm:w-56">
+              <Select value={roleFilter} onValueChange={setRoleFilter}>
+                <SelectTrigger className="h-10">
+                  <Users className="h-4 w-4 mr-2 text-muted-foreground flex-shrink-0" />
+                  <SelectValue placeholder="All Roles" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Roles</SelectItem>
+                  {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -542,21 +524,20 @@ if (roleFilter !== "all" && app.role !== roleFilter) {
       </Card>
 
       {/* Reject Confirmation Dialog */}
-      <AlertDialog open={!!rejectingApp} onOpenChange={(o) => !o && setRejectingApp(null)}>
+      <AlertDialog open={!!rejectingApp} onOpenChange={(open) => !open && setRejectingApp(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Reject Registration Application?</AlertDialogTitle>
+            <AlertDialogTitle>Reject Application?</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to reject the application for{" "}
-              <strong className="text-foreground">{rejectingApp?.applicant_name}</strong>? It will be moved to the
-              Rejected list and will not be deleted.
+              <strong>{rejectingApp?.applicant_name}</strong>? You can still view or re-open it later under the Rejected / All tabs.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={handleConfirmReject}
-              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
             >
               Reject Application
             </AlertDialogAction>
