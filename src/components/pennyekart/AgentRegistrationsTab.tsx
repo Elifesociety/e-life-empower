@@ -192,6 +192,10 @@ export function AgentRegistrationsTab() {
         if (!matchesName && !matchesMobile && !matchesWard && !matchesRole) return false;
       }
 
+      if (panchayathFilter && panchayathFilter !== "all" && app.panchayath_id !== panchayathFilter) {
+  return false;
+}
+
       if (panchayathFilter !== "all" && app.panchayath_id !== panchayathFilter) {
         return false;
       }
@@ -307,6 +311,16 @@ export function AgentRegistrationsTab() {
                 className="pl-9 text-sm"
               />
             </div>
+            <div className="w-full sm:w-64">
+  <SearchableSelect
+    value={panchayathFilter}
+    onValueChange={(v) => setPanchayathFilter(v || "all")}
+    options={panchayathOptions}
+    placeholder="Filter by Panchayath"
+    searchPlaceholder="Search panchayath..."
+  />
+</div>
+
             <div className="w-full sm:w-64">
               <SearchableSelect
                 value={panchayathFilter}
