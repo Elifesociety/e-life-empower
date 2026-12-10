@@ -198,7 +198,7 @@ export function PublicAgentRegisterDialog({
     if (!parsed.success) {
       toast({
         title: "Invalid details",
-        description: parsed.error.issues[0].message,
+        description: parsed.error.issues[0]?.message,
         variant: "destructive",
       });
       return;
@@ -211,37 +211,58 @@ export function PublicAgentRegisterDialog({
 
     setSubmitting(true);
     try {
-      const { data: dup } = await supabase
-        .from("pennyekart_agents")
-        .select("id")
-        .eq("mobile", parsed.data.mobile)
-        .limit(1);
-      if (dup && dup.length > 0) {
+      // 1. Check duplicate mobile in agent_registration_applications
+      const { data: dupApp } = await supabase
+        .from("agent_registration_applications")
+        .select("id, status")
+        .eq("applicant_mobile", parsed.data.mobile)
+        .in("status", ["pending", "approved"])
+        .maybeSingle();
+
+      if (dupApp) {
         toast({
-          title: "Already registered",
-          description: "This mobile number is already in our system.",
+          title: "Already submitted",
+          description: `An application with this mobile number is already ${dupApp.status}.`,
           variant: "destructive",
         });
         return;
       }
 
-      const { error } = await supabase.from("pennyekart_agents").insert({
-        name: parsed.data.name,
-        mobile: parsed.data.mobile,
-        age: parseInt(parsed.data.age, 10),
+      // 2. Also check if already an active hierarchy agent
+      const { data: dupAgent } = await supabase
+        .from("pennyekart_agents")
+        .select("id")
+        .eq("mobile", parsed.data.mobile)
+        .eq("is_active", true)
+        .limit(1);
+
+      if (dupAgent && dupAgent.length > 0) {
+        toast({
+          title: "Already registered",
+          description: "This mobile number is already an active agent in the hierarchy.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // 3. Insert into the dedicated agent_registration_applications table
+      const { error } = await supabase.from("agent_registration_applications").insert({
+        applicant_name: parsed.data.name,
+        applicant_mobile: parsed.data.mobile,
+        applicant_age: parseInt(parsed.data.age, 10),
         education_qualification: finalQualification,
         panchayath_id: parsed.data.panchayath_id,
         ward: parsed.data.ward,
         role: parsed.data.role,
         parent_agent_id: parsed.data.parent_agent_id || null,
-        is_active: false,
-      } as any);
+        status: "pending",
+      });
 
       if (error) throw error;
 
       toast({
         title: "Registration submitted",
-        description: "Your application is pending admin approval.",
+        description: "Your application is saved and pending admin review.",
       });
       onOpenChange(false);
     } catch (err: any) {
